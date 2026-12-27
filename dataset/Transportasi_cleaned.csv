@@ -1,0 +1,9 @@
+kendaraan,kota_awal,kota_tujuan,estimasi_harga
+Mobil,Bogor,Bandung,150000
+Mobil,Bogor,Bali,2000000
+Mobil,Bogor,Malang,480000
+Pesawat,Jakarta,Bandung,1200000
+Pesawat,Jakarta,Bali,1150000
+Pesawat,Jakarta,Malang,1250000
+Kereta,Tangerang,Bandung,350000
+Kereta,Tangerang,Malang,500000
