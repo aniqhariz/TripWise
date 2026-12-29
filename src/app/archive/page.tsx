@@ -89,9 +89,11 @@ export default function ArchivePage() {
                         </span>
                       ) : null}
                     </div>
-                    <div className="absolute bottom-3.5 left-4 right-4 text-white">
+                    <div className="bottom-3.5 left-4 right-4 absolute text-white">
                       <h2 className="font-display text-lg font-bold">{city.name}</h2>
-                      <p className="text-xs text-subtle">{plan.hotel.name}</p>
+                      <p className="text-xs text-subtle">
+                        {plan.hotel.name} · {plan.selectedRoom.roomType}
+                      </p>
                     </div>
                   </div>
 
@@ -181,13 +183,19 @@ export default function ArchivePage() {
           return (
             <div className="space-y-3 text-sm">
               <div className="space-y-1.5 rounded-xl bg-canvas p-3.5 text-xs">
-                <div className="flex justify-between">
+                <div className="flex justify-between gap-2">
                   <span className="text-ink-muted">Penginapan</span>
-                  <span className="font-bold text-ink">{plan.hotel.name}</span>
+                  <span className="text-right font-bold text-ink">
+                    {plan.hotel.name} ({plan.selectedRoom.roomType})
+                  </span>
                 </div>
-                <div className="flex justify-between">
+                <div className="flex justify-between gap-2">
                   <span className="text-ink-muted">Transportasi</span>
-                  <span className="font-bold text-ink">{plan.transport.name}</span>
+                  <span className="text-right font-bold text-ink">
+                    {plan.transport.name} dari {plan.transport.originCity} (
+                    {plan.transportUnits}{" "}
+                    {plan.transport.pricingUnit === "per_person" ? "tiket" : "armada"})
+                  </span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-ink-muted">Hotel ({plan.nights} mlm)</span>

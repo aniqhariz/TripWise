@@ -11,8 +11,11 @@ import {
   type LocationSelection,
 } from "@/components/LocationSearchInput";
 import { useTripWise } from "@/context/TripWiseContext";
-import { CITIES } from "@/data/mock-dataset";
-import { resolveCity, resolveDestinations } from "@/lib/dynamic-city";
+import {
+  isCsvCity,
+  resolveCity,
+  resolveDestinations,
+} from "@/lib/dynamic-city";
 import { formatRupiah } from "@/lib/format";
 import type { CityItem, DestinationCategory, DestinationItem } from "@/types/trip";
 
@@ -41,6 +44,7 @@ export default function DiscoverPage() {
   const router = useRouter();
   const {
     state,
+    dataset,
     registerCustomCity,
     addCustomDestination,
     prefillCityForTrip,
@@ -48,7 +52,7 @@ export default function DiscoverPage() {
 
   const initialCity = state.activeTrip
     ? resolveCity(state.activeTrip.params.cityId)
-    : CITIES[0];
+    : dataset.cities[0];
 
   const [city, setCity] = useState<CityItem>(initialCity);
   const [category, setCategory] = useState<"Semua" | DestinationCategory>("Semua");
@@ -113,8 +117,7 @@ export default function DiscoverPage() {
   }, [city, filteredDestinations, droppedPin]);
 
   const handleSearchSelect = (selection: LocationSelection) => {
-    const isBuiltIn = CITIES.some((c) => c.id === selection.city.id);
-    if (!isBuiltIn) {
+    if (!isCsvCity(selection.city.id)) {
       registerCustomCity(selection.city);
     }
     setCity(selection.city);
@@ -143,8 +146,7 @@ export default function DiscoverPage() {
 
   const handleSaveDroppedPin = () => {
     if (!droppedPin) return;
-    const isBuiltIn = CITIES.some((c) => c.id === city.id);
-    if (!isBuiltIn) registerCustomCity(city);
+    if (!isCsvCity(city.id)) registerCustomCity(city);
 
     const name = customPinName.trim() || `Spot Pilihan ${city.name}`;
     const newDest: DestinationItem = {
@@ -171,8 +173,7 @@ export default function DiscoverPage() {
   };
 
   const handleUseForTrip = () => {
-    const isBuiltIn = CITIES.some((c) => c.id === city.id);
-    if (!isBuiltIn) {
+    if (!isCsvCity(city.id)) {
       registerCustomCity(city);
     }
     prefillCityForTrip(city.id, activeDest?.id);
@@ -197,7 +198,7 @@ export default function DiscoverPage() {
             <LocationSearchInput
               id="discover-search"
               valueLabel={city.name}
-              placeholder="Cari destinasi bebas (mis. Labuan Bajo, Solo, Ubud)..."
+              placeholder="Cari kota atau destinasi (Bandung, Bali, Malang, Ubud...)"
               onSelect={handleSearchSelect}
               compact
             />
@@ -237,7 +238,7 @@ export default function DiscoverPage() {
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
           <section className="tw-card overflow-hidden rounded-[22px] lg:col-span-8">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-soft bg-white px-4 py-2.5">
-              <div className="flex items-center gap-2 text-xs font-bold text-ink">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-ink">
                 <MapPin className="h-4 w-4 text-brand-dark" aria-hidden="true" />
                 {city.name}, {city.province} ({filteredDestinations.length} spot)
               </div>

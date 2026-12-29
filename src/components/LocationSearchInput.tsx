@@ -2,9 +2,10 @@
 
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { MapPin, Search, X } from "lucide-react";
-import { CITIES, DESTINATIONS } from "@/data/mock-dataset";
 import {
   buildDynamicCity,
+  getCsvCities,
+  getCsvDestinations,
   resolveAllCities,
   slugifyCityId,
 } from "@/lib/dynamic-city";
@@ -44,7 +45,7 @@ interface LocationSearchInputProps {
 export function LocationSearchInput({
   id,
   label,
-  placeholder = "Cari kota atau destinasi (mis. Labuan Bajo, Lombok, Jogja)...",
+  placeholder = "Cari kota atau destinasi (mis. Bandung, Bali, Malang, Lombok)...",
   valueLabel,
   onSelect,
   includeLandmarks = true,
@@ -115,6 +116,8 @@ export function LocationSearchInput({
   const options = useMemo<LocationSelection[]>(() => {
     const q = query.trim().toLowerCase();
     const allCities = resolveAllCities();
+    const csvCities = getCsvCities();
+    const csvDestinations = getCsvDestinations();
 
     const matchedCities: LocationSelection[] = allCities
       .filter((c) => {
@@ -134,16 +137,17 @@ export function LocationSearchInput({
 
     const matchedLandmarks: LocationSelection[] =
       includeLandmarks && draftQuery !== null && q.length >= 2
-        ? DESTINATIONS.filter(
-            (d) =>
-              d.name.toLowerCase().includes(q) ||
-              d.shortName.toLowerCase().includes(q) ||
-              d.category.toLowerCase().includes(q),
-          )
+        ? csvDestinations
+            .filter(
+              (d) =>
+                d.name.toLowerCase().includes(q) ||
+                d.shortName.toLowerCase().includes(q) ||
+                d.category.toLowerCase().includes(q),
+            )
             .slice(0, 4)
             .map((d) => {
               const parentCity =
-                CITIES.find((c) => c.id === d.cityId) ?? CITIES[0];
+                csvCities.find((c) => c.id === d.cityId) ?? csvCities[0];
               return {
                 city: parentCity,
                 isLandmark: true,

@@ -8,35 +8,39 @@ import {
   LocationSearchInput,
   type LocationSelection,
 } from "@/components/LocationSearchInput";
+import { OriginSearchInput } from "@/components/OriginSearchInput";
 import { useTripWise } from "@/context/TripWiseContext";
-import { CITIES } from "@/data/mock-dataset";
+import { isCsvCity } from "@/lib/dynamic-city";
 import type { CityItem } from "@/types/trip";
 
 export default function LandingPage() {
   const router = useRouter();
-  const { state, hydrated, savePendingSearch, registerCustomCity } = useTripWise();
+  const { state, dataset, hydrated, savePendingSearch, registerCustomCity } =
+    useTripWise();
 
-  const [selectedCity, setSelectedCity] = useState<CityItem>(CITIES[0]);
+  const [selectedCity, setSelectedCity] = useState<CityItem>(
+    () => dataset.cities[0],
+  );
+  const [originCity, setOriginCity] = useState("");
   const [departureDate, setDepartureDate] = useState("2026-12-18");
   const [totalDays, setTotalDays] = useState(3);
   const [memberCount, setMemberCount] = useState(4);
-  const [maxBudget, setMaxBudget] = useState(4_500_000);
+  const [maxBudget, setMaxBudget] = useState(12_000_000);
 
   const handleSelectLocation = (selection: LocationSelection) => {
     setSelectedCity(selection.city);
-    const isBuiltIn = CITIES.some((c) => c.id === selection.city.id);
-    if (!isBuiltIn) {
+    if (!isCsvCity(selection.city.id)) {
       registerCustomCity(selection.city);
     }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const isBuiltIn = CITIES.some((c) => c.id === selectedCity.id);
-    if (!isBuiltIn) {
+    if (!isCsvCity(selectedCity.id)) {
       registerCustomCity(selectedCity);
     }
     const payload = {
+      originCity,
       cityId: selectedCity.id,
       departureDate,
       totalDays: Math.max(1, Math.min(14, Number(totalDays) || 1)),
@@ -122,12 +126,12 @@ export default function LandingPage() {
             Susun Rencana Perjalanan &amp; Split Bill dalam Satu Halaman.
           </h1>
           <p className="mt-4 max-w-lg text-sm leading-relaxed text-subtle sm:text-base">
-            Cari kota atau destinasi mana saja, atur tanggal berangkat, durasi,
-            anggota, dan batas budget. Sistem menyusun perbandingan Plan A, B, dan
-            C otomatis setelah kamu masuk.
+            Pilih kota asal dan cari tujuan mana saja. Sistem menyusun
+            perbandingan Plan A, B, dan C otomatis setelah kamu masuk.
           </p>
           <p className="mt-5 inline-flex items-center gap-2 rounded-full border border-white/25 bg-navy/50 px-3.5 py-1.5 text-xs font-medium text-subtle">
-            Tujuan terpilih: {selectedCity.name}, {selectedCity.province}
+            {originCity ? `${originCity} ke ` : ""}
+            {selectedCity.name}, {selectedCity.province}
           </p>
         </section>
 
@@ -144,14 +148,25 @@ export default function LandingPage() {
 
             <form onSubmit={handleSubmit} className="mt-5 space-y-4">
               <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                <OriginSearchInput
+                  id="init-origin"
+                  label="Kota Asal (Transportasi)"
+                  value={originCity}
+                  origins={dataset.origins}
+                  onChange={setOriginCity}
+                  placeholder="Otomatis / cari kota asal..."
+                />
+
                 <LocationSearchInput
                   id="init-city-search"
                   label="Cari Kota / Destinasi Tujuan"
                   valueLabel={selectedCity.name}
-                  placeholder="Ketik kota (mis. Lombok, Jogja)..."
+                  placeholder="Ketik kota (Bandung, Bali, Malang...)"
                   onSelect={handleSelectLocation}
                 />
+              </div>
 
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
                 <div>
                   <label
                     htmlFor="init-date"
@@ -166,12 +181,10 @@ export default function LandingPage() {
                     required
                     value={departureDate}
                     onChange={(e) => setDepartureDate(e.target.value)}
-                    className="min-h-12 w-full rounded-xl border border-border-soft bg-white px-3.5 text-sm font-medium text-ink focus:border-brand-dark"
+                    className="min-h-12 w-full rounded-xl border border-border-soft bg-white px-3 text-sm font-medium text-ink focus:border-brand-dark"
                   />
                 </div>
-              </div>
 
-              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                 <div>
                   <label
                     htmlFor="init-days"

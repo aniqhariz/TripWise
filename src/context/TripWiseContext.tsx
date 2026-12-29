@@ -9,19 +9,22 @@ import React, {
 } from "react";
 import {
   resolveCity,
+  syncBaseDataset,
   syncDynamicRegistry,
 } from "@/lib/dynamic-city";
 import {
-  createDemoYogyakartaTrip,
+  createDemoCsvTrip,
   createInitialSplitBill,
   createSampleArchivedTrip,
   recalculatePlan,
 } from "@/lib/trip-generator";
 import type {
   CityItem,
+  DatasetBundle,
   DestinationItem,
   GeneratedPlan,
   InitialSearchInput,
+  PublicDemoUser,
   SplitBillState,
   TripDraft,
   TripSearchParams,
@@ -29,32 +32,114 @@ import type {
   UserProfile,
 } from "@/types/trip";
 
-const STORAGE_KEY = "tripwise_web_state_v1";
+const STORAGE_KEY = "tripwise_web_state_v2";
 
-const DEFAULT_STATE: TripWiseState = {
-  user: null,
-  pendingSearch: null,
-  customCities: [],
-  customDestinations: [],
-  drafts: [],
-  currentPlanning: null,
-  activeTrip: null,
-  archivedTrips: [createSampleArchivedTrip()],
-  activeDraftId: null,
-};
+function buildDefaultState(): TripWiseState {
+  return {
+    user: null,
+    pendingSearch: null,
+    customCities: [],
+    customDestinations: [],
+    drafts: [],
+    currentPlanning: null,
+    activeTrip: null,
+    archivedTrips: [createSampleArchivedTrip()],
+    activeDraftId: null,
+  };
+}
+
+const emptySubscribe = () => () => {};
+const stateListeners = new Set<() => void>();
+let cachedRaw: string | null = null;
+let cachedSnapshot: TripWiseState | null = null;
+
+function subscribeState(onStoreChange: () => void) {
+  stateListeners.add(onStoreChange);
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === STORAGE_KEY) {
+      cachedRaw = null;
+      onStoreChange();
+    }
+  };
+  window.addEventListener("storage", onStorage);
+  return () => {
+    stateListeners.delete(onStoreChange);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
+function getFallbackSnapshot(): TripWiseState {
+  if (!cachedSnapshot) cachedSnapshot = buildDefaultState();
+  return cachedSnapshot;
+}
+
+function readStateSnapshot(): TripWiseState {
+  if (typeof window === "undefined") return getFallbackSnapshot();
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (raw === cachedRaw && cachedSnapshot) return cachedSnapshot;
+    cachedRaw = raw;
+    if (!raw) {
+      cachedSnapshot = buildDefaultState();
+      return cachedSnapshot;
+    }
+    const parsed = JSON.parse(raw) as Partial<TripWiseState>;
+    const defaults = buildDefaultState();
+    cachedSnapshot = {
+      ...defaults,
+      ...parsed,
+      customCities: Array.isArray(parsed.customCities) ? parsed.customCities : [],
+      customDestinations: Array.isArray(parsed.customDestinations)
+        ? parsed.customDestinations
+        : [],
+      archivedTrips: Array.isArray(parsed.archivedTrips)
+        ? parsed.archivedTrips
+        : defaults.archivedTrips,
+      drafts: Array.isArray(parsed.drafts) ? parsed.drafts : [],
+    };
+    syncDynamicRegistry(
+      cachedSnapshot.customCities,
+      cachedSnapshot.customDestinations,
+    );
+    return cachedSnapshot;
+  } catch {
+    return getFallbackSnapshot();
+  }
+}
+
+function writeStateSnapshot(next: TripWiseState) {
+  syncDynamicRegistry(next.customCities, next.customDestinations);
+  const raw = JSON.stringify(next);
+  cachedRaw = raw;
+  cachedSnapshot = next;
+  try {
+    window.localStorage.setItem(STORAGE_KEY, raw);
+  } catch {
+    // Ignore quota or storage restrictions
+  }
+  stateListeners.forEach((listener) => listener());
+}
+
+function setState(updater: (prev: TripWiseState) => TripWiseState) {
+  const current = readStateSnapshot();
+  const next = updater(current);
+  writeStateSnapshot(next);
+}
 
 interface LoginPayload {
   username: string;
-  password: string;
   displayName?: string;
+  email?: string;
 }
 
 interface TripWiseContextValue {
   state: TripWiseState;
+  dataset: DatasetBundle;
+  demoUsers: PublicDemoUser[];
   hydrated: boolean;
   savePendingSearch: (input: InitialSearchInput) => void;
   clearPendingSearch: () => void;
-  loginOrRegister: (payload: LoginPayload) => "/trips" | "/dashboard";
+  completeLogin: (payload: LoginPayload) => "/trips" | "/dashboard";
   updateProfile: (patch: Partial<UserProfile>) => void;
   logout: () => void;
   registerCustomCity: (city: CityItem) => void;
@@ -78,90 +163,37 @@ interface TripWiseContextValue {
   archiveActiveTrip: () => void;
   duplicateArchivedTrip: (tripId: string) => TripSearchParams | null;
   deleteArchivedTrip: (tripId: string) => void;
-  loadDemoYogyakartaTrip: () => void;
+  loadDemoTrip: () => void;
   prefillCityForTrip: (cityId: string, destinationId?: string) => void;
   resetAllData: () => void;
 }
 
 const TripWiseContext = createContext<TripWiseContextValue | null>(null);
 
-const emptySubscribe = () => () => {};
-const stateListeners = new Set<() => void>();
-let cachedRaw: string | null = null;
-let cachedSnapshot: TripWiseState = DEFAULT_STATE;
+const SERVER_EMPTY_STATE: TripWiseState = {
+  user: null,
+  pendingSearch: null,
+  customCities: [],
+  customDestinations: [],
+  drafts: [],
+  currentPlanning: null,
+  activeTrip: null,
+  archivedTrips: [],
+  activeDraftId: null,
+};
 
-function subscribeState(onStoreChange: () => void) {
-  stateListeners.add(onStoreChange);
-  const onStorage = (e: StorageEvent) => {
-    if (e.key === STORAGE_KEY) {
-      cachedRaw = null;
-      onStoreChange();
-    }
-  };
-  window.addEventListener("storage", onStorage);
-  return () => {
-    stateListeners.delete(onStoreChange);
-    window.removeEventListener("storage", onStorage);
-  };
-}
+export function TripWiseProvider({
+  children,
+  initialDataset,
+  demoUsers,
+}: {
+  children: React.ReactNode;
+  initialDataset: DatasetBundle;
+  demoUsers: PublicDemoUser[];
+}) {
+  // Synchronously populate module dataset registry before children read it
+  syncBaseDataset(initialDataset);
 
-function readStateSnapshot(): TripWiseState {
-  if (typeof window === "undefined") return DEFAULT_STATE;
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (raw === cachedRaw) return cachedSnapshot;
-    cachedRaw = raw;
-    if (!raw) {
-      cachedSnapshot = DEFAULT_STATE;
-      return cachedSnapshot;
-    }
-    const parsed = JSON.parse(raw) as Partial<TripWiseState>;
-    cachedSnapshot = {
-      ...DEFAULT_STATE,
-      ...parsed,
-      customCities: Array.isArray(parsed.customCities) ? parsed.customCities : [],
-      customDestinations: Array.isArray(parsed.customDestinations)
-        ? parsed.customDestinations
-        : [],
-      archivedTrips: Array.isArray(parsed.archivedTrips)
-        ? parsed.archivedTrips
-        : DEFAULT_STATE.archivedTrips,
-      drafts: Array.isArray(parsed.drafts) ? parsed.drafts : [],
-    };
-    syncDynamicRegistry(
-      cachedSnapshot.customCities,
-      cachedSnapshot.customDestinations,
-    );
-    return cachedSnapshot;
-  } catch {
-    return DEFAULT_STATE;
-  }
-}
-
-function getServerSnapshot(): TripWiseState {
-  return DEFAULT_STATE;
-}
-
-function writeStateSnapshot(next: TripWiseState) {
-  syncDynamicRegistry(next.customCities, next.customDestinations);
-  const raw = JSON.stringify(next);
-  cachedRaw = raw;
-  cachedSnapshot = next;
-  try {
-    window.localStorage.setItem(STORAGE_KEY, raw);
-  } catch {
-    // Ignore quota or storage restrictions
-  }
-  stateListeners.forEach((listener) => listener());
-}
-
-function setState(updater: (prev: TripWiseState) => TripWiseState) {
-  const current = readStateSnapshot();
-  const next = updater(current);
-  writeStateSnapshot(next);
-}
-
-export function TripWiseProvider({ children }: { children: React.ReactNode }) {
   const hydrated = useSyncExternalStore(
     emptySubscribe,
     () => true,
@@ -170,7 +202,7 @@ export function TripWiseProvider({ children }: { children: React.ReactNode }) {
   const state = useSyncExternalStore(
     subscribeState,
     readStateSnapshot,
-    getServerSnapshot,
+    () => SERVER_EMPTY_STATE,
   );
 
   const savePendingSearch = useCallback((input: InitialSearchInput) => {
@@ -184,9 +216,9 @@ export function TripWiseProvider({ children }: { children: React.ReactNode }) {
     setState((prev) => ({ ...prev, pendingSearch: null }));
   }, []);
 
-  const loginOrRegister = useCallback(
+  const completeLogin = useCallback(
     (payload: LoginPayload): "/trips" | "/dashboard" => {
-      const cleanUser = payload.username.trim().replace(/^@+/, "") || "aniq";
+      const cleanUser = payload.username.trim().replace(/^@+/, "") || "HadiKS";
       const cleanName =
         payload.displayName?.trim() ||
         cleanUser.charAt(0).toUpperCase() + cleanUser.slice(1);
@@ -194,6 +226,7 @@ export function TripWiseProvider({ children }: { children: React.ReactNode }) {
       const user: UserProfile = {
         username: cleanUser,
         displayName: cleanName,
+        email: payload.email,
         createdAt: new Date().toISOString(),
       };
 
@@ -205,7 +238,7 @@ export function TripWiseProvider({ children }: { children: React.ReactNode }) {
           const draftParams: TripSearchParams = {
             ...prev.pendingSearch,
             selectedDestinationIds: [],
-            requiredFacilities: ["wifi", "ac", "lemari"],
+            requiredFacilities: ["amenities", "wifi", "ac"],
           };
           return {
             ...prev,
@@ -233,8 +266,13 @@ export function TripWiseProvider({ children }: { children: React.ReactNode }) {
         user: {
           ...prev.user,
           ...patch,
-          username: (patch.username ?? prev.user.username).trim().replace(/^@+/, "") || prev.user.username,
-          displayName: (patch.displayName ?? prev.user.displayName).trim() || prev.user.displayName,
+          username:
+            (patch.username ?? prev.user.username)
+              .trim()
+              .replace(/^@+/, "") || prev.user.username,
+          displayName:
+            (patch.displayName ?? prev.user.displayName).trim() ||
+            prev.user.displayName,
         },
       };
     });
@@ -344,7 +382,7 @@ export function TripWiseProvider({ children }: { children: React.ReactNode }) {
             splitBill ??
             createInitialSplitBill(
               params.memberCount,
-              prev.user?.displayName || "Aniq",
+              prev.user?.displayName || "Hadi",
             ),
         };
         const remainingDrafts = prev.activeDraftId
@@ -450,10 +488,10 @@ export function TripWiseProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
-  const loadDemoYogyakartaTrip = useCallback(() => {
+  const loadDemoTrip = useCallback(() => {
     setState((prev) => ({
       ...prev,
-      activeTrip: createDemoYogyakartaTrip(prev.user?.displayName || "Aniq"),
+      activeTrip: createDemoCsvTrip(prev.user?.displayName || "Hadi"),
     }));
   }, []);
 
@@ -462,16 +500,17 @@ export function TripWiseProvider({ children }: { children: React.ReactNode }) {
       setState((prev) => ({
         ...prev,
         currentPlanning: {
+          originCity: prev.currentPlanning?.originCity || "Tangerang",
           cityId,
           departureDate: prev.currentPlanning?.departureDate || "2026-12-18",
           totalDays: prev.currentPlanning?.totalDays || 3,
           memberCount: prev.currentPlanning?.memberCount || 4,
-          maxBudget: prev.currentPlanning?.maxBudget || 4_500_000,
+          maxBudget: prev.currentPlanning?.maxBudget || 12_000_000,
           selectedDestinationIds: destinationId ? [destinationId] : [],
           requiredFacilities: prev.currentPlanning?.requiredFacilities || [
+            "amenities",
             "wifi",
             "ac",
-            "lemari",
           ],
         },
         activeDraftId: null,
@@ -482,7 +521,7 @@ export function TripWiseProvider({ children }: { children: React.ReactNode }) {
 
   const resetAllData = useCallback(() => {
     cachedRaw = null;
-    cachedSnapshot = DEFAULT_STATE;
+    cachedSnapshot = buildDefaultState();
     try {
       window.localStorage.removeItem(STORAGE_KEY);
     } catch {
@@ -494,10 +533,12 @@ export function TripWiseProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<TripWiseContextValue>(
     () => ({
       state,
+      dataset: initialDataset,
+      demoUsers,
       hydrated,
       savePendingSearch,
       clearPendingSearch,
-      loginOrRegister,
+      completeLogin,
       updateProfile,
       logout,
       registerCustomCity,
@@ -513,16 +554,18 @@ export function TripWiseProvider({ children }: { children: React.ReactNode }) {
       archiveActiveTrip,
       duplicateArchivedTrip,
       deleteArchivedTrip,
-      loadDemoYogyakartaTrip,
+      loadDemoTrip,
       prefillCityForTrip,
       resetAllData,
     }),
     [
       state,
+      initialDataset,
+      demoUsers,
       hydrated,
       savePendingSearch,
       clearPendingSearch,
-      loginOrRegister,
+      completeLogin,
       updateProfile,
       logout,
       registerCustomCity,
@@ -538,7 +581,7 @@ export function TripWiseProvider({ children }: { children: React.ReactNode }) {
       archiveActiveTrip,
       duplicateArchivedTrip,
       deleteArchivedTrip,
-      loadDemoYogyakartaTrip,
+      loadDemoTrip,
       prefillCityForTrip,
       resetAllData,
     ],

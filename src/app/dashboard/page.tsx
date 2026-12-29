@@ -42,7 +42,7 @@ export default function DashboardPage() {
     state,
     archiveActiveTrip,
     updateSplitBill,
-    loadDemoYogyakartaTrip,
+    loadDemoTrip,
   } = useTripWise();
 
   const [selectedDay, setSelectedDay] = useState(1);
@@ -84,10 +84,10 @@ export default function DashboardPage() {
               </Link>
               <button
                 type="button"
-                onClick={loadDemoYogyakartaTrip}
+                onClick={loadDemoTrip}
                 className="inline-flex min-h-12 w-full items-center justify-center rounded-xl border border-border-strong bg-white px-6 text-sm font-bold text-brand-dark transition-colors hover:bg-subtle sm:w-auto"
               >
-                Muat Data Contoh Yogyakarta
+                Muat Data Contoh Bandung
               </button>
             </div>
 
@@ -163,14 +163,15 @@ export default function DashboardPage() {
     {
       id: plan.hotel.id,
       title: plan.hotel.name,
-      subtitle: `${plan.roomsNeeded} Kamar · ${formatRupiah(plan.breakdown.hotelTotal)}`,
+      subtitle: `${plan.roomsNeeded} ${plan.selectedRoom.roomType} · ${formatRupiah(plan.breakdown.hotelTotal)}`,
       image: plan.hotel.imageUrl,
     },
   ];
 
-  const facilitySummary = plan.hotel.facilities
-    .map((f) => FACILITY_LABELS[f] ?? f)
-    .join(" · ");
+  const facilitySummary = [
+    plan.selectedRoom.bedType,
+    ...plan.selectedRoom.facilities.map((f) => FACILITY_LABELS[f] ?? f),
+  ].join(" · ");
 
   const routeMapPoints: MapMarkerPoint[] = [
     {
@@ -192,12 +193,12 @@ export default function DashboardPage() {
     })),
   ];
 
-  const shortFacilitySummary = plan.hotel.facilities
-    .slice(0, 5)
-    .map((f) =>
-      (FACILITY_LABELS[f] ?? f).replace(" Gratis", ""),
-    )
+  const shortFacilitySummary = plan.selectedRoom.facilities
+    .map((f) => (FACILITY_LABELS[f] ?? f).replace(" Gratis", ""))
     .join(" · ");
+
+  const transportUnitLabel =
+    plan.transport.pricingUnit === "per_person" ? "Tiket" : "Armada";
 
   const firstDaySchedule = plan.timeline.filter((t) => t.day === 1).slice(0, 2);
   const firstDayShortDate = formatShortDateId(addDays(plan.departureDate, 0));
@@ -343,7 +344,7 @@ export default function DashboardPage() {
                   {plan.transport.originCode} ⇄ {plan.transport.destinationCode}
                 </p>
                 <p className="mt-1 text-[10.5px] leading-snug text-subtle">
-                  {plan.transport.name}
+                  {plan.transport.name} ({plan.transportUnits} {transportUnitLabel})
                   <br />
                   {formatRupiah(plan.breakdown.transportTotal)}
                 </p>
@@ -385,7 +386,7 @@ export default function DashboardPage() {
                   {plan.hotel.name}
                 </h2>
                 <p className="truncate text-[10.5px] text-ink-muted">
-                  {plan.roomsNeeded} Kmr · {shortFacilitySummary}
+                  {plan.roomsNeeded} Kmr · {plan.selectedRoom.roomType} ({plan.selectedRoom.bedType}) · {shortFacilitySummary}
                 </p>
               </div>
             </div>
@@ -713,7 +714,7 @@ export default function DashboardPage() {
                     {plan.hotel.name}
                   </h2>
                   <p className="mt-0.5 text-xs text-ink-muted">
-                    {plan.roomsNeeded} Kamar Deluxe · {facilitySummary} · Kapasitas{" "}
+                    {plan.roomsNeeded} × {plan.selectedRoom.roomType} · {facilitySummary} · Kapasitas{" "}
                     {plan.memberCount} orang
                   </p>
                 </div>
@@ -756,7 +757,7 @@ export default function DashboardPage() {
 
               <div className="flex items-center justify-between border-t border-white/20 pt-2 text-[11px] text-subtle">
                 <span>
-                  {plan.armadaCount} Armada · {plan.memberCount} Pax
+                  {plan.transportUnits} {transportUnitLabel} · {plan.transport.originCity}
                 </span>
                 <span>{dateRangeLabel}</span>
               </div>

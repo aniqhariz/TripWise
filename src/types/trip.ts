@@ -1,15 +1,17 @@
-export type FacilityKey =
-  | "wifi"
-  | "ac"
-  | "lemari"
-  | "kulkas"
-  | "sarapan"
-  | "kolam"
-  | "parkir";
+export type FacilityKey = "amenities" | "wifi" | "ac" | "breakfast";
 
 export interface FacilityOption {
   key: FacilityKey;
   label: string;
+}
+
+export type RoomType = "Standard Room" | "Superior Room" | "Deluxe Room";
+
+export interface HotelRoomOption {
+  roomType: RoomType;
+  bedType: string;
+  pricePerNight: number;
+  facilities: FacilityKey[];
 }
 
 export type DestinationCategory =
@@ -38,39 +40,48 @@ export interface DestinationItem {
   recommendedDurationHours: number;
   description: string;
   imageUrl: string;
-  mapX: number; // Fallback 0-100 SVG coordinate
-  mapY: number; // Fallback 0-100 SVG coordinate
+  mapX: number;
+  mapY: number;
   lat: number;
   lng: number;
   optionalRental?: VehicleRentalOption;
 }
 
-export type TransportType = "antar_jemput" | "taxi" | "sewa_mobil" | "shuttle";
+export type TransportType = "mobil" | "pesawat" | "kereta" | "bus" | "travel";
 
 export interface TransportItem {
   id: string;
   cityId: string;
   name: string;
   type: TransportType;
+  originCity: string;
   originCode: string;
   originName: string;
   destinationCode: string;
   destinationName: string;
-  pricePerDayPerArmada: number;
+  estimatedPrice: number;
+  pricingUnit: "per_person" | "per_armada";
   capacityPerArmada: number;
   notes: string;
+  isEstimate?: boolean;
+}
+
+export interface CustomHotelPreference {
+  name: string;
+  area?: string;
+  pricePerNight: number;
 }
 
 export interface HotelItem {
   id: string;
   cityId: string;
   name: string;
-  tier: "hemat" | "nyaman" | "premium";
   area: string;
   pricePerRoomPerNight: number;
   guestsPerRoom: number;
   rating: number;
   facilities: FacilityKey[];
+  rooms: HotelRoomOption[];
   imageUrl: string;
   description: string;
 }
@@ -96,9 +107,24 @@ export interface CityItem {
   culinarySpot: string;
 }
 
+export interface DatasetBundle {
+  cities: CityItem[];
+  origins: string[];
+  destinations: DestinationItem[];
+  hotels: HotelItem[];
+  transports: TransportItem[];
+}
+
+export interface PublicDemoUser {
+  fullName: string;
+  username: string;
+  email: string;
+}
+
 export interface InitialSearchInput {
+  originCity: string; // "" for Otomatis / Semua, or "Bogor" / "Jakarta" / "Tangerang"
   cityId: string;
-  departureDate: string; // YYYY-MM-DD
+  departureDate: string;
   totalDays: number;
   memberCount: number;
   maxBudget: number;
@@ -108,6 +134,7 @@ export interface TripSearchParams extends InitialSearchInput {
   selectedDestinationIds: string[];
   preferredTransportId?: string;
   preferredHotelId?: string;
+  preferredCustomHotel?: CustomHotelPreference;
   requiredFacilities: FacilityKey[];
 }
 
@@ -147,16 +174,18 @@ export interface GeneratedPlan {
   title: string;
   focusLabel: string;
   summary: string;
+  originCity: string;
   cityId: string;
   departureDate: string;
   totalDays: number;
   memberCount: number;
   maxBudget: number;
   hotel: HotelItem;
+  selectedRoom: HotelRoomOption;
   roomsNeeded: number;
   nights: number;
   transport: TransportItem;
-  armadaCount: number;
+  transportUnits: number;
   destinations: DestinationItem[];
   selectedRentalDestinationIds: string[];
   requiredFacilities: FacilityKey[];
@@ -201,8 +230,10 @@ export interface SavedTripRecord {
 export interface UserProfile {
   username: string;
   displayName: string;
+  email?: string;
   avatarColor?: string;
   bio?: string;
+  defaultOriginCity?: string;
   defaultMemberCount?: number;
   defaultBudget?: number;
   defaultFacilities?: FacilityKey[];

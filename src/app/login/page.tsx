@@ -11,36 +11,87 @@ import { formatDateRangeId, formatRupiah } from "@/lib/format";
 
 export default function LoginPage() {
   const router = useRouter();
-  const { state, loginOrRegister, loadDemoYogyakartaTrip } = useTripWise();
+  const { state, demoUsers, completeLogin, loadDemoTrip } = useTripWise();
 
   const [mode, setMode] = useState<"login" | "register">("login");
   const [username, setUsername] = useState("");
   const [displayName, setDisplayName] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   const pendingCity = state.pendingSearch
     ? resolveCity(state.pendingSearch.cityId)
     : null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const destination = loginOrRegister({
-      username: username || "aniq",
-      password,
-      displayName: mode === "register" ? displayName : undefined,
-    });
-    router.push(destination);
+    setErrorMsg(null);
+
+    if (mode === "register") {
+      const dest = completeLogin({
+        username: username.trim() || "traveler",
+        displayName: displayName.trim() || undefined,
+        email: email.trim() || undefined,
+      });
+      router.push(dest);
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: username.trim(),
+          password,
+        }),
+      });
+      const json = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        user?: {
+          username: string;
+          displayName: string;
+          fullName: string;
+          email: string;
+        };
+      };
+
+      if (!res.ok || !json.ok || !json.user) {
+        setErrorMsg(json.error || "Username atau password tidak sesuai.");
+        return;
+      }
+
+      const destination = completeLogin({
+        username: json.user.username,
+        displayName: json.user.displayName,
+        email: json.user.email,
+      });
+      router.push(destination);
+    } catch {
+      setErrorMsg("Gagal terhubung ke server validasi login.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleQuickDemo = () => {
-    const dest = loginOrRegister({
-      username: "aniq",
-      password: "demo-password",
-      displayName: "Aniq",
+    const sample = demoUsers[0] ?? {
+      fullName: "Hadi Kusumo",
+      username: "HadiKS",
+      email: "hadikusumo123123@gmail.com",
+    };
+    const dest = completeLogin({
+      username: sample.username,
+      displayName: sample.fullName.split(" ")[0] || sample.username,
+      email: sample.email,
     });
     if (dest === "/dashboard") {
-      loadDemoYogyakartaTrip();
+      loadDemoTrip();
       router.push("/dashboard");
     } else {
       router.push(dest);
@@ -67,8 +118,8 @@ export default function LoginPage() {
         <section className="relative hidden overflow-hidden rounded-[22px] border border-border-soft bg-navy lg:col-span-5 lg:flex lg:flex-col lg:justify-end">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={pendingCity?.heroImage ?? "/images/jogja-hero.jpg"}
-            alt={pendingCity ? `Destinasi ${pendingCity.name}` : "Candi Prambanan Yogyakarta"}
+            src={pendingCity?.heroImage ?? "/images/bandung.jpg"}
+            alt={pendingCity ? `Destinasi ${pendingCity.name}` : "Gedung Sate Bandung"}
             width={520}
             height={620}
             fetchPriority="high"
@@ -92,7 +143,10 @@ export default function LoginPage() {
           <div className="inline-flex rounded-lg border border-border-soft bg-canvas p-1">
             <button
               type="button"
-              onClick={() => setMode("login")}
+              onClick={() => {
+                setMode("login");
+                setErrorMsg(null);
+              }}
               className={`min-h-10 rounded-md px-5 text-sm font-bold transition-colors ${
                 mode === "login"
                   ? "bg-brand-dark text-white"
@@ -103,7 +157,10 @@ export default function LoginPage() {
             </button>
             <button
               type="button"
-              onClick={() => setMode("register")}
+              onClick={() => {
+                setMode("register");
+                setErrorMsg(null);
+              }}
               className={`min-h-10 rounded-md px-5 text-sm font-bold transition-colors ${
                 mode === "register"
                   ? "bg-brand-dark text-white"
@@ -120,8 +177,17 @@ export default function LoginPage() {
           <p className="mt-1 text-sm text-ink-muted">
             {mode === "login"
               ? "Masukkan username dan password untuk melanjutkan."
-              : "Buat username dan password untuk menyimpan rencana perjalanan."}
+              : "Buat profil baru lokal untuk menyimpan rencana perjalanan."}
           </p>
+
+          {errorMsg ? (
+            <div
+              role="alert"
+              className="mt-4 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700"
+            >
+              {errorMsg}
+            </div>
+          ) : null}
 
           {state.pendingSearch && pendingCity ? (
             <div className="mt-4 flex items-start gap-3 rounded-xl border border-border-strong bg-subtle/70 p-3.5 text-xs text-ink">
@@ -145,25 +211,46 @@ export default function LoginPage() {
 
           <form onSubmit={handleSubmit} className="mt-5 space-y-4">
             {mode === "register" ? (
-              <div>
-                <label
-                  htmlFor="display-name"
-                  className="mb-1.5 block text-xs font-bold text-ink"
-                >
-                  Nama Panggilan
-                </label>
-                <input
-                  id="display-name"
-                  name="name"
-                  type="text"
-                  autoComplete="name"
-                  enterKeyHint="next"
-                  required
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                  placeholder="Contoh: Aniq"
-                  className="min-h-12 w-full rounded-xl border border-border-soft bg-white px-4 text-sm text-ink focus:border-brand-dark"
-                />
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="display-name"
+                    className="mb-1.5 block text-xs font-bold text-ink"
+                  >
+                    Nama Panggilan
+                  </label>
+                  <input
+                    id="display-name"
+                    name="name"
+                    type="text"
+                    autoComplete="name"
+                    enterKeyHint="next"
+                    required
+                    value={displayName}
+                    onChange={(e) => setDisplayName(e.target.value)}
+                    placeholder="Contoh: Hadi"
+                    className="min-h-12 w-full rounded-xl border border-border-soft bg-white px-4 text-sm text-ink focus:border-brand-dark"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="register-email"
+                    className="mb-1.5 block text-xs font-bold text-ink"
+                  >
+                    Email (Opsional)
+                  </label>
+                  <input
+                    id="register-email"
+                    name="email"
+                    type="email"
+                    autoComplete="email"
+                    enterKeyHint="next"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="nama@email.com"
+                    className="min-h-12 w-full rounded-xl border border-border-soft bg-white px-4 text-sm text-ink focus:border-brand-dark"
+                  />
+                </div>
               </div>
             ) : null}
 
@@ -172,7 +259,7 @@ export default function LoginPage() {
                 htmlFor="login-username"
                 className="mb-1.5 block text-xs font-bold text-ink"
               >
-                Username
+                {mode === "login" ? "Username atau Email" : "Username"}
               </label>
               <input
                 id="login-username"
@@ -186,7 +273,9 @@ export default function LoginPage() {
                 required
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="Masukkan username"
+                placeholder={
+                  mode === "login" ? "Contoh: HadiKS" : "Masukkan username"
+                }
                 className="min-h-12 w-full rounded-xl border border-border-soft bg-white px-4 text-sm text-ink focus:border-brand-dark"
               />
             </div>
@@ -234,13 +323,41 @@ export default function LoginPage() {
 
             <button
               type="submit"
-              className="mt-1 inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-brand-dark px-6 text-sm font-bold text-white transition-colors hover:bg-[#09367d]"
+              disabled={submitting}
+              className="mt-1 inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-brand-dark px-6 text-sm font-bold text-white transition-colors hover:bg-[#09367d] disabled:opacity-65"
             >
-              {mode === "login" ? "Masuk" : "Buat Profil & Lanjutkan"}
+              {submitting
+                ? "Memvalidasi..."
+                : mode === "login"
+                  ? "Masuk"
+                  : "Buat Profil & Lanjutkan"}
             </button>
           </form>
 
-          <div className="mt-6 border-t border-border-soft pt-5">
+          {mode === "login" && demoUsers.length > 0 ? (
+            <div className="mt-4 rounded-xl border border-border-soft bg-canvas p-3">
+              <p className="text-[11px] font-bold text-ink">
+                Akun tersedia (isi password atau klik masuk cepat):
+              </p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {demoUsers.map((u) => (
+                  <button
+                    key={u.username}
+                    type="button"
+                    onClick={() => {
+                      setUsername(u.username);
+                      setErrorMsg(null);
+                    }}
+                    className="min-h-8 rounded-lg border border-border-soft bg-white px-2.5 text-[11px] font-semibold text-brand-dark hover:bg-subtle"
+                  >
+                    {u.username}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          <div className="mt-5 border-t border-border-soft pt-5">
             <button
               type="button"
               onClick={handleQuickDemo}
@@ -248,10 +365,11 @@ export default function LoginPage() {
             >
               {state.pendingSearch
                 ? "Masuk Cepat & Lanjutkan Rencana Awal"
-                : "Masuk Cepat dengan Data Contoh Yogyakarta"}
+                : `Masuk Cepat Demo (${demoUsers[0]?.username || "HadiKS"})`}
             </button>
             <p className="mt-2 text-center text-[11px] text-ink-muted">
-              Sesi login dan data perjalanan disimpan lokal di browser untuk prototipe.
+              Validasi login dijalankan di server (`/api/auth/login`). Password
+              tidak dikirim ke browser.
             </p>
           </div>
         </section>

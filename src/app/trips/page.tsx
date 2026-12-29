@@ -7,7 +7,6 @@ import {
   Car,
   Check,
   FileText,
-  Hotel,
   MapPin,
   Plus,
   Save,
@@ -15,22 +14,22 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { HotelSearchInput } from "@/components/HotelSearchInput";
 import { SplitBillEditor } from "@/components/SplitBillEditor";
 import {
   LocationSearchInput,
   type LocationSelection,
 } from "@/components/LocationSearchInput";
+import { OriginSearchInput } from "@/components/OriginSearchInput";
+import { TransportDropdown } from "@/components/TransportDropdown";
 import { useTripWise } from "@/context/TripWiseContext";
+import { FACILITY_LABELS, FACILITY_OPTIONS } from "@/data/mock-dataset";
 import {
-  CITIES,
-  FACILITY_LABELS,
-  FACILITY_OPTIONS,
-} from "@/data/mock-dataset";
-import {
+  isCsvCity,
   resolveCity,
   resolveDestinations,
   resolveHotels,
-  resolveTransports,
+  resolveTransportOptions,
 } from "@/lib/dynamic-city";
 import { formatDateRangeId, formatRupiah } from "@/lib/format";
 import {
@@ -43,44 +42,56 @@ import type { GeneratedPlan, SplitBillState, TripSearchParams } from "@/types/tr
 type TripStage = "search" | "compare" | "split" | "saved";
 
 function makeDefaultParams(
-  cityId = "yogyakarta",
-  defaults?: { memberCount?: number; maxBudget?: number; facilities?: typeof FACILITY_OPTIONS[number]["key"][] },
+  cityId = "bandung",
+  defaults?: {
+    originCity?: string;
+    memberCount?: number;
+    maxBudget?: number;
+    facilities?: (typeof FACILITY_OPTIONS)[number]["key"][];
+  },
 ): TripSearchParams {
   return {
+    originCity: defaults?.originCity ?? "",
     cityId,
     departureDate: "2026-12-18",
     totalDays: 3,
     memberCount: defaults?.memberCount ?? 4,
-    maxBudget: defaults?.maxBudget ?? 4_500_000,
+    maxBudget: defaults?.maxBudget ?? 12_000_000,
     selectedDestinationIds: resolveDestinations(cityId)
       .slice(0, 2)
       .map((d) => d.id),
     requiredFacilities:
       defaults?.facilities && defaults.facilities.length > 0
         ? defaults.facilities
-        : ["wifi", "kulkas", "lemari", "ac", "sarapan"],
+        : ["amenities", "wifi", "ac"],
   };
 }
 
 function resolveInitialParams(
   currentPlanning: TripSearchParams | null,
-  defaults?: { memberCount?: number; maxBudget?: number; facilities?: typeof FACILITY_OPTIONS[number]["key"][] },
+  defaults?: {
+    originCity?: string;
+    memberCount?: number;
+    maxBudget?: number;
+    facilities?: (typeof FACILITY_OPTIONS)[number]["key"][];
+  },
 ): TripSearchParams {
   if (typeof window !== "undefined") {
     const sp = new URLSearchParams(window.location.search);
-    if (sp.get("new") === "1") return makeDefaultParams("yogyakarta", defaults);
+    if (sp.get("new") === "1") return makeDefaultParams("bandung", defaults);
   }
   if (currentPlanning) {
     const cityDests = resolveDestinations(currentPlanning.cityId);
     return {
       ...currentPlanning,
+      originCity: currentPlanning.originCity ?? defaults?.originCity ?? "",
       selectedDestinationIds:
         currentPlanning.selectedDestinationIds.length > 0
           ? currentPlanning.selectedDestinationIds
           : cityDests.slice(0, 2).map((d) => d.id),
     };
   }
-  return makeDefaultParams("yogyakarta", defaults);
+  return makeDefaultParams("bandung", defaults);
 }
 
 function resolveInitialStage(
@@ -107,6 +118,7 @@ function TripsWorkspace() {
   const router = useRouter();
   const {
     state,
+    dataset,
     setCurrentPlanning,
     saveDraft,
     loadDraft,
@@ -118,6 +130,7 @@ function TripsWorkspace() {
   } = useTripWise();
 
   const userDefaults = {
+    originCity: state.user?.defaultOriginCity,
     memberCount: state.user?.defaultMemberCount,
     maxBudget: state.user?.defaultBudget,
     facilities: state.user?.defaultFacilities,
@@ -135,7 +148,7 @@ function TripsWorkspace() {
   const [splitBillDraft, setSplitBillDraft] = useState<SplitBillState>(() =>
     createInitialSplitBill(
       params.memberCount,
-      state.user?.displayName || "Aniq",
+      state.user?.displayName || "Hadi",
     ),
   );
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -148,9 +161,9 @@ function TripsWorkspace() {
     [params.cityId, state.customDestinations],
   );
   const cityHotels = useMemo(() => resolveHotels(params.cityId), [params.cityId]);
-  const cityTransports = useMemo(
-    () => resolveTransports(params.cityId),
-    [params.cityId],
+  const transportOptions = useMemo(
+    () => resolveTransportOptions(params.cityId, params.originCity),
+    [params.cityId, params.originCity],
   );
 
   const chosenPlan =
@@ -162,8 +175,7 @@ function TripsWorkspace() {
   };
 
   const handleLocationSelect = (selection: LocationSelection) => {
-    const isBuiltIn = CITIES.some((c) => c.id === selection.city.id);
-    if (!isBuiltIn) {
+    if (!isCsvCity(selection.city.id)) {
       registerCustomCity(selection.city);
     }
     const dests = resolveDestinations(selection.city.id);
@@ -172,6 +184,7 @@ function TripsWorkspace() {
       cityId: selection.city.id,
       selectedDestinationIds: dests.slice(0, 2).map((d) => d.id),
       preferredHotelId: undefined,
+      preferredCustomHotel: undefined,
       preferredTransportId: undefined,
     }));
   };
@@ -213,7 +226,7 @@ function TripsWorkspace() {
     setSelectedPlanCode("A");
     setMobilePlanTab("A");
     setSplitBillDraft(
-      createInitialSplitBill(cleaned.memberCount, state.user?.displayName || "Aniq"),
+      createInitialSplitBill(cleaned.memberCount, state.user?.displayName || "Hadi"),
     );
     setStage("compare");
   };
@@ -237,7 +250,7 @@ function TripsWorkspace() {
   const handleSelectPlanForSplit = (code: "A" | "B" | "C") => {
     setSelectedPlanCode(code);
     setSplitBillDraft(
-      createInitialSplitBill(params.memberCount, state.user?.displayName || "Aniq"),
+      createInitialSplitBill(params.memberCount, state.user?.displayName || "Hadi"),
     );
     setStage("split");
   };
@@ -254,7 +267,7 @@ function TripsWorkspace() {
   };
 
   const handleStartNewTrip = () => {
-    const fresh = makeDefaultParams("yogyakarta", userDefaults);
+    const fresh = makeDefaultParams("bandung", userDefaults);
     setParams(fresh);
     setCurrentPlanning(fresh);
     setGeneratedPlans([]);
@@ -336,7 +349,7 @@ function TripsWorkspace() {
           <dl className="mt-4 space-y-2 text-xs">
             <div className="flex justify-between gap-2">
               <dt className="text-ink-muted">
-                Hotel: {plan.hotel.name} ({plan.roomsNeeded} kmr × {plan.nights} mlm)
+                Hotel: {plan.hotel.name} · {plan.selectedRoom.roomType} ({plan.selectedRoom.bedType}, {plan.roomsNeeded} kmr × {plan.nights} mlm)
               </dt>
               <dd className="shrink-0 font-bold text-ink">
                 {formatRupiah(plan.breakdown.hotelTotal)}
@@ -344,7 +357,9 @@ function TripsWorkspace() {
             </div>
             <div className="flex justify-between gap-2">
               <dt className="text-ink-muted">
-                Transport: {plan.transport.name} ({plan.armadaCount} armada)
+                Transport: {plan.transport.name} dari {plan.transport.originCity} (
+                {plan.transportUnits}{" "}
+                {plan.transport.pricingUnit === "per_person" ? "tiket" : "armada"})
               </dt>
               <dd className="shrink-0 font-bold text-ink">
                 {formatRupiah(plan.breakdown.transportTotal)}
@@ -420,7 +435,10 @@ function TripsWorkspace() {
           ) : null}
 
           <div className="mt-4 flex flex-wrap gap-1.5">
-            {plan.hotel.facilities.map((f) => (
+            <span className="rounded-md bg-canvas px-2 py-0.5 text-[10px] font-semibold text-ink-muted">
+              {plan.selectedRoom.bedType}
+            </span>
+            {plan.selectedRoom.facilities.map((f) => (
               <span
                 key={f}
                 className="rounded-md bg-subtle/80 px-2 py-0.5 text-[10px] font-semibold text-brand-dark"
@@ -574,8 +592,9 @@ function TripsWorkspace() {
                           currentPlan.departureDate,
                           currentPlan.totalDays,
                         )}{" "}
-                        · {currentPlan.memberCount} anggota · {currentPlan.hotel.name} ·{" "}
-                        {currentPlan.transport.name}
+                        · {currentPlan.memberCount} anggota · {currentPlan.hotel.name} (
+                        {currentPlan.selectedRoom.roomType}) · {currentPlan.transport.name}{" "}
+                        dari {currentPlan.transport.originCity}
                       </p>
 
                       {currentPlan.destinations.some((d) => d.optionalRental) ? (
@@ -672,7 +691,8 @@ function TripsWorkspace() {
                           {rp.title}
                         </h3>
                         <p className="mt-1 text-xs text-ink-muted">
-                          {rp.hotel.name} · {rp.transport.name} ·{" "}
+                          {rp.hotel.name} ({rp.selectedRoom.roomType}) ·{" "}
+                          {rp.transport.name} dari {rp.transport.originCity} ·{" "}
                           {rp.destinations.length} destinasi wisata
                         </p>
                         <p className="mt-2.5 font-display text-xl font-bold text-brand-dark">
@@ -709,11 +729,26 @@ function TripsWorkspace() {
               className="tw-card space-y-5 rounded-[20px] p-5 sm:p-6 lg:col-span-8"
             >
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <OriginSearchInput
+                  id="trip-origin"
+                  label="Kota Asal (Transportasi)"
+                  value={params.originCity}
+                  origins={dataset.origins}
+                  onChange={(origin) =>
+                    setParams((p) => ({
+                      ...p,
+                      originCity: origin,
+                      preferredTransportId: undefined,
+                    }))
+                  }
+                  placeholder="Otomatis / cari kota asal..."
+                />
+
                 <LocationSearchInput
                   id="trip-city-search"
                   label="Cari Kota / Destinasi Tujuan"
                   valueLabel={city.name}
-                  placeholder="Ketik kota tujuan..."
+                  placeholder="Ketik kota tujuan (Bandung, Bali, Malang...)"
                   onSelect={handleLocationSelect}
                 />
 
@@ -733,40 +768,42 @@ function TripsWorkspace() {
                   />
                 </div>
 
-                <div>
-                  <label htmlFor="trip-days" className="mb-1.5 block text-xs font-bold text-ink">
-                    Total Hari
-                  </label>
-                  <input
-                    id="trip-days"
-                    type="number"
-                    min={1}
-                    max={14}
-                    required
-                    value={params.totalDays}
-                    onChange={(e) =>
-                      setParams((p) => ({ ...p, totalDays: Number(e.target.value) }))
-                    }
-                    className="min-h-12 w-full rounded-xl border border-border-soft bg-white px-3.5 text-sm font-medium text-ink"
-                  />
-                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label htmlFor="trip-days" className="mb-1.5 block text-xs font-bold text-ink">
+                      Total Hari
+                    </label>
+                    <input
+                      id="trip-days"
+                      type="number"
+                      min={1}
+                      max={14}
+                      required
+                      value={params.totalDays}
+                      onChange={(e) =>
+                        setParams((p) => ({ ...p, totalDays: Number(e.target.value) }))
+                      }
+                      className="min-h-12 w-full rounded-xl border border-border-soft bg-white px-3.5 text-sm font-medium text-ink"
+                    />
+                  </div>
 
-                <div>
-                  <label htmlFor="trip-members" className="mb-1.5 block text-xs font-bold text-ink">
-                    Jumlah Anggota
-                  </label>
-                  <input
-                    id="trip-members"
-                    type="number"
-                    min={1}
-                    max={20}
-                    required
-                    value={params.memberCount}
-                    onChange={(e) =>
-                      setParams((p) => ({ ...p, memberCount: Number(e.target.value) }))
-                    }
-                    className="min-h-12 w-full rounded-xl border border-border-soft bg-white px-3.5 text-sm font-medium text-ink"
-                  />
+                  <div>
+                    <label htmlFor="trip-members" className="mb-1.5 block text-xs font-bold text-ink">
+                      Anggota
+                    </label>
+                    <input
+                      id="trip-members"
+                      type="number"
+                      min={1}
+                      max={20}
+                      required
+                      value={params.memberCount}
+                      onChange={(e) =>
+                        setParams((p) => ({ ...p, memberCount: Number(e.target.value) }))
+                      }
+                      className="min-h-12 w-full rounded-xl border border-border-soft bg-white px-3.5 text-sm font-medium text-ink"
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -830,55 +867,44 @@ function TripsWorkspace() {
               </fieldset>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="pref-transport" className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-ink">
-                    <Car className="h-3.5 w-3.5 text-brand-dark" aria-hidden="true" />
-                    Preferensi Transport Plan A (Opsional)
-                  </label>
-                  <select
-                    id="pref-transport"
-                    value={params.preferredTransportId ?? ""}
-                    onChange={(e) =>
-                      setParams((p) => ({
-                        ...p,
-                        preferredTransportId: e.target.value || undefined,
-                      }))
-                    }
-                    className="min-h-12 w-full rounded-xl border border-border-soft bg-white px-3.5 text-sm text-ink"
-                  >
-                    <option value="">Otomatis oleh sistem</option>
-                    {cityTransports.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name} ({formatRupiah(t.pricePerDayPerArmada)} / hari)
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <TransportDropdown
+                  id="pref-transport"
+                  label="Preferensi Transport Plan A (Opsional)"
+                  value={params.preferredTransportId}
+                  memberCount={Math.max(1, Number(params.memberCount) || 1)}
+                  options={transportOptions}
+                  onChange={(transportId) =>
+                    setParams((p) => ({
+                      ...p,
+                      preferredTransportId: transportId,
+                    }))
+                  }
+                />
 
-                <div>
-                  <label htmlFor="pref-hotel" className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-ink">
-                    <Hotel className="h-3.5 w-3.5 text-brand-dark" aria-hidden="true" />
-                    Preferensi Hotel Plan A (Opsional)
-                  </label>
-                  <select
-                    id="pref-hotel"
-                    value={params.preferredHotelId ?? ""}
-                    onChange={(e) =>
-                      setParams((p) => ({
-                        ...p,
-                        preferredHotelId: e.target.value || undefined,
-                      }))
-                    }
-                    className="min-h-12 w-full rounded-xl border border-border-soft bg-white px-3.5 text-sm text-ink"
-                  >
-                    <option value="">Otomatis sesuai fasilitas</option>
-                    {cityHotels.map((h) => (
-                      <option key={h.id} value={h.id}>
-                        {h.name} ({formatRupiah(h.pricePerRoomPerNight)} / mlm)
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <HotelSearchInput
+                  id="pref-hotel"
+                  label="Preferensi Hotel Plan A (Opsional)"
+                  city={city}
+                  hotels={cityHotels}
+                  memberCount={Math.max(1, Number(params.memberCount) || 1)}
+                  totalDays={Math.max(1, Number(params.totalDays) || 1)}
+                  selectedHotelId={params.preferredHotelId}
+                  customHotel={params.preferredCustomHotel}
+                  onSelectListed={(hotelId) =>
+                    setParams((p) => ({
+                      ...p,
+                      preferredHotelId: hotelId,
+                      preferredCustomHotel: undefined,
+                    }))
+                  }
+                  onSelectCustom={(customHotel) =>
+                    setParams((p) => ({
+                      ...p,
+                      preferredHotelId: undefined,
+                      preferredCustomHotel: customHotel,
+                    }))
+                  }
+                />
               </div>
 
               <fieldset>
@@ -990,7 +1016,12 @@ function TripsWorkspace() {
           <div className="space-y-4">
             <div className="tw-card flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3 text-xs">
               <p className="font-semibold text-ink">
-                Tujuan: <strong className="text-brand-dark">{city.name}</strong> ·{" "}
+                Tujuan:{" "}
+                <strong className="text-brand-dark">
+                  {params.originCity ? `${params.originCity} ke ` : ""}
+                  {city.name}
+                </strong>{" "}
+                ·{" "}
                 {formatDateRangeId(params.departureDate, params.totalDays)} ·{" "}
                 {params.memberCount} anggota · Maks {formatRupiah(params.maxBudget)}
               </p>
@@ -1056,18 +1087,27 @@ function TripsWorkspace() {
               </h2>
               <p className="mt-1 text-xs text-ink-muted">
                 {formatDateRangeId(chosenPlan.departureDate, chosenPlan.totalDays)} ·{" "}
-                {chosenPlan.transport.name}
+                {chosenPlan.selectedRoom.roomType} ({chosenPlan.selectedRoom.bedType}) ·{" "}
+                {chosenPlan.transport.name} dari {chosenPlan.transport.originCity}
               </p>
 
               <dl className="mt-4 space-y-2 border-t border-border-soft pt-4 text-xs">
                 <div className="flex justify-between">
-                  <dt className="text-ink-muted">Hotel</dt>
+                  <dt className="text-ink-muted">
+                    Hotel ({chosenPlan.roomsNeeded} kmr × {chosenPlan.nights} mlm)
+                  </dt>
                   <dd className="font-bold text-ink">
                     {formatRupiah(chosenPlan.breakdown.hotelTotal)}
                   </dd>
                 </div>
                 <div className="flex justify-between">
-                  <dt className="text-ink-muted">Transportasi</dt>
+                  <dt className="text-ink-muted">
+                    Transportasi ({chosenPlan.transportUnits}{" "}
+                    {chosenPlan.transport.pricingUnit === "per_person"
+                      ? "tiket"
+                      : "armada"}
+                    )
+                  </dt>
                   <dd className="font-bold text-ink">
                     {formatRupiah(chosenPlan.breakdown.transportTotal)}
                   </dd>

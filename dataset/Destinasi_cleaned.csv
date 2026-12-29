@@ -1,7 +1,7 @@
-nama_kota,nama_wisata,harga_tiket
-Bandung,Transtudio Bandung,200000
-Bandung,Museum Gedung Sate,5000
-Bali,Pantai Pandawa,15000
-Bali,Pura Tanah Lot,35000
-Malang,Museum Brawijaya,10000
-Malang,Coban Rondo,15000
+nama_kota,nama_wisata,harga_tiket,kategori,durasi_jam,lat,lng,deskripsi,sewa_label,sewa_harga,sewa_kapasitas,sewa_satuan
+Bandung,Trans Studio Bandung,200000,Keluarga,4,-6.9255,107.6365,"Taman hiburan indoor terbesar di Bandung dengan berbagai wahana permainan dan pertunjukan.",,,,
+Bandung,Museum Gedung Sate,5000,Budaya,2,-6.9025,107.6187,"Museum interaktif bersejarah di ikon arsitektur kolonial Gedung Sate Bandung.",,,,
+Bali,Pantai Pandawa,15000,Pantai,3,-8.8453,115.1869,"Pantai pasir putih diapit tebing kapur tinggi di selatan Bali dengan ombak tenang.",Sewa Motor Pantai Pandawa,80000,2,unit
+Bali,Pura Tanah Lot,35000,Budaya,3,-8.6212,115.0868,"Pura ikonik di atas batu karang tepi laut yang terkenal dengan panorama matahari terbenam.",,,,
+Malang,Museum Brawijaya,10000,Budaya,2,-7.9720,112.6209,"Museum sejarah perjuangan kemerdekaan yang terletak di pusat kota Malang.",,,,
+Malang,Coban Rondo,15000,Alam,3,-7.8849,112.4773,"Air terjun sejuk di kawasan pegunungan Batu lengkap dengan taman labirin.",Sewa Motor Area Batu,75000,2,unit

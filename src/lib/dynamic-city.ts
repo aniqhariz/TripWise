@@ -1,11 +1,7 @@
-import {
-  CITIES,
-  DESTINATIONS,
-  HOTELS,
-  TRANSPORTS,
-} from "@/data/mock-dataset";
 import type {
   CityItem,
+  CustomHotelPreference,
+  DatasetBundle,
   DestinationItem,
   HotelItem,
   TransportItem,
@@ -34,6 +30,27 @@ function makeShortCode(name: string): string {
   return (words[0] || "DST").slice(0, 3);
 }
 
+const DEFAULT_FALLBACK_CITY: CityItem = {
+  id: "bandung",
+  name: "Bandung",
+  shortCode: "BDG",
+  province: "Jawa Barat",
+  tagline: "Udara sejuk pegunungan, ikon Gedung Sate, dan wisata keluarga",
+  heroImage: "/images/bandung.jpg",
+  weatherImage: "/images/bandung.jpg",
+  weatherTempC: 22,
+  weatherCondition: "Sejuk Berawan",
+  defaultHubCode: "BDG",
+  defaultHubName: "Stasiun Bandung",
+  hubLat: -6.9126,
+  hubLng: 107.6024,
+  centerLat: -6.914,
+  centerLng: 107.628,
+  defaultZoom: 12,
+  mealCostPerPaxPerDay: 90_000,
+  culinarySpot: "Kuliner Braga & Riau",
+};
+
 export function buildDynamicCity(input: {
   id?: string;
   name: string;
@@ -48,7 +65,7 @@ export function buildDynamicCity(input: {
     name: input.name,
     shortCode: code,
     province: input.province || "Indonesia",
-    tagline: `Jelajahi destinasi unggulan, kuliner lokal, dan penginapan nyaman di ${input.name}`,
+    tagline: `Jelajahi destinasi unggulan di ${input.name}`,
     heroImage: "/images/jogja-coast.jpg",
     weatherImage: "/images/bali-coast.jpg",
     weatherTempC: 27,
@@ -75,7 +92,7 @@ export function buildFallbackDestinations(city: CityItem): DestinationItem[] {
       category: "Budaya",
       ticketPricePerPax: 40_000,
       recommendedDurationHours: 3,
-      description: `Titik wisata ikonik dan kawasan pusat yang paling sering dikunjungi di ${city.name}. (Estimasi data contoh)`,
+      description: `Titik wisata pusat di ${city.name}.`,
       imageUrl: "/images/jogja-hero.jpg",
       mapX: 48,
       mapY: 42,
@@ -90,7 +107,7 @@ export function buildFallbackDestinations(city: CityItem): DestinationItem[] {
       category: "Alam",
       ticketPricePerPax: 50_000,
       recommendedDurationHours: 4,
-      description: `Pilihan wisata lanskap alam terbuka di sekitar ${city.name}. (Estimasi data contoh)`,
+      description: `Wisata alam terbuka di sekitar ${city.name}.`,
       imageUrl: "/images/jogja-coast.jpg",
       mapX: 72,
       mapY: 64,
@@ -102,23 +119,8 @@ export function buildFallbackDestinations(city: CityItem): DestinationItem[] {
         unitLabel: "unit",
         pricePerUnit: 120_000,
         capacity: 2,
-        description: `Opsional sewa motor atau kendaraan lokal untuk mobilitas di area ${city.name}.`,
+        description: `Opsional sewa motor lokal di ${city.name}.`,
       },
-    },
-    {
-      id: `${city.id}-kuliner`,
-      cityId: city.id,
-      name: `Kawasan Kuliner ${city.name}`,
-      shortName: `Kuliner`,
-      category: "Kuliner",
-      ticketPricePerPax: 20_000,
-      recommendedDurationHours: 2.5,
-      description: `Pusat kuliner sore dan malam khas ${city.name}. (Estimasi data contoh)`,
-      imageUrl: "/images/hotel-pool.jpg",
-      mapX: 28,
-      mapY: 60,
-      lat: city.centerLat - 0.012,
-      lng: city.centerLng - 0.024,
     },
   ];
 }
@@ -126,43 +128,36 @@ export function buildFallbackDestinations(city: CityItem): DestinationItem[] {
 export function buildFallbackHotels(city: CityItem): HotelItem[] {
   return [
     {
-      id: `htl-${city.id}-hemat`,
+      id: `htl-${city.id}-resort`,
       cityId: city.id,
-      name: `Guest House ${city.name} Cozy`,
-      tier: "hemat",
-      area: `Pusat ${city.name}`,
-      pricePerRoomPerNight: 330_000,
+      name: `Hotel ${city.name} Central`,
+      area: city.name,
+      pricePerRoomPerNight: 1_100_000,
       guestsPerRoom: 2,
-      rating: 4.4,
-      facilities: ["wifi", "ac", "lemari", "parkir"],
+      rating: 4.6,
+      facilities: ["amenities", "wifi", "ac", "breakfast"],
+      rooms: [
+        {
+          roomType: "Standard Room",
+          bedType: "Normal Size",
+          pricePerNight: 1_100_000,
+          facilities: ["amenities", "wifi", "ac"],
+        },
+        {
+          roomType: "Superior Room",
+          bedType: "Queen Size",
+          pricePerNight: 1_900_000,
+          facilities: ["amenities", "wifi", "ac", "breakfast"],
+        },
+        {
+          roomType: "Deluxe Room",
+          bedType: "King Size",
+          pricePerNight: 2_800_000,
+          facilities: ["amenities", "wifi", "ac", "breakfast"],
+        },
+      ],
       imageUrl: "/images/hotel-pool.jpg",
-      description: `Opsi penginapan hemat dengan akses mudah ke pusat ${city.name}. (Data contoh)`,
-    },
-    {
-      id: `htl-${city.id}-nyaman`,
-      cityId: city.id,
-      name: `Hotel ${city.name} Heritage`,
-      tier: "nyaman",
-      area: `Area Strategis ${city.name}`,
-      pricePerRoomPerNight: 550_000,
-      guestsPerRoom: 2,
-      rating: 4.7,
-      facilities: ["wifi", "ac", "lemari", "kulkas", "sarapan", "kolam", "parkir"],
-      imageUrl: "/images/hotel-pool.jpg",
-      description: `Kamar nyaman lengkap dengan sarapan dan kolam renang. (Data contoh)`,
-    },
-    {
-      id: `htl-${city.id}-premium`,
-      cityId: city.id,
-      name: `${city.name} Horizon Resort`,
-      tier: "premium",
-      area: `Kawasan Wisata ${city.name}`,
-      pricePerRoomPerNight: 820_000,
-      guestsPerRoom: 2,
-      rating: 4.9,
-      facilities: ["wifi", "ac", "lemari", "kulkas", "sarapan", "kolam", "parkir"],
-      imageUrl: "/images/hotel-pool.jpg",
-      description: `Resort pilihan terbaik dengan fasilitas lengkap untuk liburan grup. (Data contoh)`,
+      description: `Akomodasi di area pusat ${city.name}.`,
     },
   ];
 }
@@ -170,50 +165,67 @@ export function buildFallbackHotels(city: CityItem): HotelItem[] {
 export function buildFallbackTransports(city: CityItem): TransportItem[] {
   return [
     {
-      id: `trs-${city.id}-shuttle`,
+      id: `trs-mobil-bogor-${city.id}`,
       cityId: city.id,
-      name: "Antar Jemput",
-      type: "antar_jemput",
-      originCode: city.defaultHubCode,
-      originName: city.defaultHubName,
-      destinationCode: "HOTEL",
-      destinationName: "Area Hotel",
-      pricePerDayPerArmada: 300_000,
-      capacityPerArmada: 6,
-      notes: `Layanan antar jemput dari ${city.defaultHubName} ke hotel dan destinasi.`,
+      name: "Mobil",
+      type: "mobil",
+      originCity: "Bogor",
+      originCode: "BGR",
+      originName: "Bogor",
+      destinationCode: city.shortCode,
+      destinationName: city.name,
+      estimatedPrice: 550_000,
+      pricingUnit: "per_armada",
+      capacityPerArmada: 5,
+      notes: `Mobil antar kota dari Bogor ke ${city.name}.`,
     },
     {
-      id: `trs-${city.id}-taxi`,
+      id: `trs-kereta-tangerang-${city.id}`,
       cityId: city.id,
-      name: "Taksi Online",
-      type: "taxi",
-      originCode: city.defaultHubCode,
-      originName: city.defaultHubName,
-      destinationCode: "HOTEL",
-      destinationName: "Area Hotel",
-      pricePerDayPerArmada: 210_000,
-      capacityPerArmada: 4,
-      notes: `Mobilitas fleksibel dan ekonomis di sekitar ${city.name}.`,
+      name: "Kereta",
+      type: "kereta",
+      originCity: "Tangerang",
+      originCode: "TNG",
+      originName: "Tangerang",
+      destinationCode: city.shortCode,
+      destinationName: city.name,
+      estimatedPrice: 400_000,
+      pricingUnit: "per_person",
+      capacityPerArmada: 1,
+      notes: `Tiket kereta per orang ke ${city.name}.`,
     },
     {
-      id: `trs-${city.id}-car`,
+      id: `trs-pesawat-jakarta-${city.id}`,
       cityId: city.id,
-      name: "Sewa Mobil + Driver",
-      type: "sewa_mobil",
-      originCode: city.defaultHubCode,
-      originName: city.defaultHubName,
-      destinationCode: "FULL",
-      destinationName: "Full Day Tour",
-      pricePerDayPerArmada: 430_000,
-      capacityPerArmada: 6,
-      notes: `Bebas atur rute harian ke destinasi sekitar ${city.name}.`,
+      name: "Pesawat",
+      type: "pesawat",
+      originCity: "Jakarta",
+      originCode: "CGK",
+      originName: "Jakarta",
+      destinationCode: city.shortCode,
+      destinationName: city.name,
+      estimatedPrice: 1_250_000,
+      pricingUnit: "per_person",
+      capacityPerArmada: 1,
+      notes: `Tiket pesawat per orang dari Jakarta ke ${city.name}.`,
     },
   ];
 }
 
-// Runtime registry so pure helper functions (like trip-generator) resolve dynamic cities seamlessly
+// Live runtime registry populated directly from CSV DatasetBundle + custom Nominatim items
+let baseDataset: DatasetBundle = {
+  cities: [DEFAULT_FALLBACK_CITY],
+  origins: ["Bogor", "Jakarta", "Tangerang"],
+  destinations: [],
+  hotels: [],
+  transports: [],
+};
 const customCityMap = new Map<string, CityItem>();
 const customDestinationList: DestinationItem[] = [];
+
+export function syncBaseDataset(dataset: DatasetBundle) {
+  baseDataset = dataset;
+}
 
 export function syncDynamicRegistry(
   cities: CityItem[],
@@ -225,38 +237,206 @@ export function syncDynamicRegistry(
   customDestinationList.push(...destinations);
 }
 
+export function getCsvCities(): CityItem[] {
+  return baseDataset.cities;
+}
+
+export function getCsvOrigins(): string[] {
+  return baseDataset.origins;
+}
+
+export function getCsvDestinations(): DestinationItem[] {
+  return baseDataset.destinations;
+}
+
 export function resolveCity(cityId: string): CityItem {
   return (
-    CITIES.find((c) => c.id === cityId) ??
+    baseDataset.cities.find((c) => c.id === cityId) ??
     customCityMap.get(cityId) ??
-    CITIES[0]
+    baseDataset.cities[0] ??
+    DEFAULT_FALLBACK_CITY
   );
 }
 
+export function isCsvCity(cityId: string): boolean {
+  return baseDataset.cities.some((c) => c.id === cityId);
+}
+
 export function resolveAllCities(): CityItem[] {
-  const ids = new Set(CITIES.map((c) => c.id));
+  const ids = new Set(baseDataset.cities.map((c) => c.id));
   const extra = Array.from(customCityMap.values()).filter((c) => !ids.has(c.id));
-  return [...CITIES, ...extra];
+  return [...baseDataset.cities, ...extra];
 }
 
 export function resolveDestinations(cityId: string): DestinationItem[] {
-  const base = DESTINATIONS.filter((d) => d.cityId === cityId);
+  const base = baseDataset.destinations.filter((d) => d.cityId === cityId);
   const custom = customDestinationList.filter((d) => d.cityId === cityId);
   if (base.length > 0 || custom.length > 0) {
     return [...base, ...custom];
   }
-  const city = resolveCity(cityId);
-  return buildFallbackDestinations(city);
+  return buildFallbackDestinations(resolveCity(cityId));
 }
 
 export function resolveHotels(cityId: string): HotelItem[] {
-  const base = HOTELS.filter((h) => h.cityId === cityId);
+  const base = baseDataset.hotels.filter((h) => h.cityId === cityId);
   if (base.length > 0) return base;
   return buildFallbackHotels(resolveCity(cityId));
 }
 
-export function resolveTransports(cityId: string): TransportItem[] {
-  const base = TRANSPORTS.filter((t) => t.cityId === cityId);
-  if (base.length > 0) return base;
-  return buildFallbackTransports(resolveCity(cityId));
+export function buildCustomHotelItem(
+  city: CityItem,
+  pref: CustomHotelPreference,
+): HotelItem {
+  const basePrice = Math.max(150_000, Math.round(pref.pricePerNight || 800_000));
+  const superiorPrice = Math.round((basePrice * 1.25) / 10_000) * 10_000;
+  const deluxePrice = Math.round((basePrice * 1.6) / 10_000) * 10_000;
+
+  return {
+    id: `custom-htl-${slugifyCityId(pref.name)}`,
+    cityId: city.id,
+    name: pref.name.trim(),
+    area: pref.area?.trim() || city.name,
+    pricePerRoomPerNight: basePrice,
+    guestsPerRoom: 2,
+    rating: 4.5,
+    facilities: ["amenities", "wifi", "ac", "breakfast"],
+    rooms: [
+      {
+        roomType: "Standard Room",
+        bedType: "Normal Size",
+        pricePerNight: basePrice,
+        facilities: ["amenities", "wifi", "ac"],
+      },
+      {
+        roomType: "Superior Room",
+        bedType: "Queen Size",
+        pricePerNight: superiorPrice,
+        facilities: ["amenities", "wifi", "ac", "breakfast"],
+      },
+      {
+        roomType: "Deluxe Room",
+        bedType: "King Size",
+        pricePerNight: deluxePrice,
+        facilities: ["amenities", "wifi", "ac", "breakfast"],
+      },
+    ],
+    imageUrl: "/images/hotel-pool.jpg",
+    description: `Hotel pilihan pengguna di ${city.name} dengan estimasi harga input sendiri.`,
+  };
+}
+
+export function buildExtraTransportOptions(
+  city: CityItem,
+  originCity?: string,
+): TransportItem[] {
+  const origin = originCity?.trim() || "Jakarta";
+  const originCode = makeShortCode(origin);
+  const isBali = city.id === "bali";
+  const isMalang = city.id === "malang";
+
+  const travelPrice = isBali ? 480_000 : isMalang ? 320_000 : 185_000;
+  const busPrice = isBali ? 420_000 : isMalang ? 260_000 : 140_000;
+  const hiacePrice = isBali ? 2_600_000 : isMalang ? 1_650_000 : 1_100_000;
+  const carDriverPrice = isBali ? 1_350_000 : isMalang ? 850_000 : 620_000;
+
+  return [
+    {
+      id: `est-travel-${city.id}`,
+      cityId: city.id,
+      name: isBali ? "Travel + Ferry" : "Travel / Shuttle Eksekutif",
+      type: "travel",
+      originCity: origin,
+      originCode,
+      originName: origin,
+      destinationCode: city.shortCode,
+      destinationName: city.name,
+      estimatedPrice: travelPrice,
+      pricingUnit: "per_person",
+      capacityPerArmada: 1,
+      notes: `Travel/shuttle antar kota dari ${origin} ke ${city.name}.`,
+      isEstimate: true,
+    },
+    {
+      id: `est-bus-${city.id}`,
+      cityId: city.id,
+      name: isBali ? "Bus Eksekutif + Ferry" : "Bus Eksekutif Antar Kota",
+      type: "bus",
+      originCity: origin,
+      originCode,
+      originName: origin,
+      destinationCode: city.shortCode,
+      destinationName: city.name,
+      estimatedPrice: busPrice,
+      pricingUnit: "per_person",
+      capacityPerArmada: 1,
+      notes: `Tiket bus eksekutif dari ${origin} ke ${city.name}.`,
+      isEstimate: true,
+    },
+    {
+      id: `est-car-driver-${city.id}`,
+      cityId: city.id,
+      name: "Sewa Mobil + Sopir",
+      type: "mobil",
+      originCity: origin,
+      originCode,
+      originName: origin,
+      destinationCode: city.shortCode,
+      destinationName: city.name,
+      estimatedPrice: carDriverPrice,
+      pricingUnit: "per_armada",
+      capacityPerArmada: 5,
+      notes: `Sewa mobil dengan sopir per armada (maks 5 penumpang).`,
+      isEstimate: true,
+    },
+    {
+      id: `est-hiace-${city.id}`,
+      cityId: city.id,
+      name: "Sewa Hiace / Minibus",
+      type: "mobil",
+      originCity: origin,
+      originCode,
+      originName: origin,
+      destinationCode: city.shortCode,
+      destinationName: city.name,
+      estimatedPrice: hiacePrice,
+      pricingUnit: "per_armada",
+      capacityPerArmada: 12,
+      notes: `Sewa minibus rombongan (maks 12 penumpang) dari ${origin}.`,
+      isEstimate: true,
+    },
+  ];
+}
+
+export function resolveTransportOptions(
+  cityId: string,
+  originCity?: string,
+): TransportItem[] {
+  const city = resolveCity(cityId);
+  const base = baseDataset.transports.filter((t) => t.cityId === cityId);
+  const primaryAll = base.length > 0 ? base : buildFallbackTransports(city);
+  const normalizedOrigin = originCity?.trim().toLowerCase() ?? "";
+
+  const matched = normalizedOrigin
+    ? primaryAll.filter(
+        (t) => t.originCity.toLowerCase() === normalizedOrigin,
+      )
+    : primaryAll;
+
+  const extras = buildExtraTransportOptions(city, originCity);
+  return [...matched, ...extras];
+}
+
+export function resolveTransports(
+  cityId: string,
+  originCity?: string,
+): TransportItem[] {
+  const base = baseDataset.transports.filter((t) => t.cityId === cityId);
+  const list = base.length > 0 ? base : buildFallbackTransports(resolveCity(cityId));
+  if (originCity && originCity.trim()) {
+    const matched = list.filter(
+      (t) => t.originCity.toLowerCase() === originCity.trim().toLowerCase(),
+    );
+    if (matched.length > 0) return matched;
+  }
+  return list;
 }

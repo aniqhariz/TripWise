@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { OriginSearchInput } from "@/components/OriginSearchInput";
 import { useTripWise } from "@/context/TripWiseContext";
 import { FACILITY_OPTIONS } from "@/data/mock-dataset";
 import type { FacilityKey } from "@/types/trip";
@@ -34,9 +35,10 @@ function ProfileContent() {
   const router = useRouter();
   const {
     state,
+    dataset,
     updateProfile,
     logout,
-    loadDemoYogyakartaTrip,
+    loadDemoTrip,
     resetAllData,
   } = useTripWise();
 
@@ -45,14 +47,17 @@ function ProfileContent() {
   const [username, setUsername] = useState(user.username);
   const [bio, setBio] = useState(user.bio ?? "");
   const [avatarColor, setAvatarColor] = useState(user.avatarColor ?? "#0D47A1");
+  const [defaultOriginCity, setDefaultOriginCity] = useState(
+    user.defaultOriginCity ?? "",
+  );
   const [defaultMemberCount, setDefaultMemberCount] = useState(
     user.defaultMemberCount ?? 4,
   );
   const [defaultBudget, setDefaultBudget] = useState(
-    user.defaultBudget ?? 4_500_000,
+    user.defaultBudget ?? 12_000_000,
   );
   const [defaultFacilities, setDefaultFacilities] = useState<FacilityKey[]>(
-    user.defaultFacilities ?? ["wifi", "ac", "lemari"],
+    user.defaultFacilities ?? ["amenities", "wifi", "ac"],
   );
 
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
@@ -77,6 +82,7 @@ function ProfileContent() {
       username: username.trim().replace(/^@+/, "") || user.username,
       bio: bio.trim(),
       avatarColor,
+      defaultOriginCity,
       defaultMemberCount: Math.max(1, Math.min(20, Number(defaultMemberCount) || 1)),
       defaultBudget: Math.max(200_000, Number(defaultBudget) || 1_000_000),
       defaultFacilities,
@@ -128,6 +134,9 @@ function ProfileContent() {
                   {user.displayName}
                 </h2>
                 <p className="text-sm font-medium text-ink-muted">@{user.username}</p>
+                {user.email ? (
+                  <p className="mt-0.5 truncate text-xs text-ink-muted">{user.email}</p>
+                ) : null}
                 {user.bio ? (
                   <p className="mt-2.5 text-xs leading-relaxed text-ink-muted">
                     {user.bio}
@@ -181,13 +190,13 @@ function ProfileContent() {
               <button
                 type="button"
                 onClick={() => {
-                  loadDemoYogyakartaTrip();
+                  loadDemoTrip();
                   router.push("/dashboard");
                 }}
                 className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl bg-subtle px-4 text-xs font-bold text-brand-dark hover:bg-brand-light/40"
               >
                 <Compass className="h-3.5 w-3.5" aria-hidden="true" />
-                Muat Data Contoh Yogyakarta
+                Muat Data Contoh Bandung
               </button>
               <button
                 type="button"
@@ -299,7 +308,15 @@ function ProfileContent() {
                 Dipakai sebagai nilai awal saat kamu membuka rencana baru.
               </p>
 
-              <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <OriginSearchInput
+                  id="prof-origin"
+                  label="Default Kota Asal"
+                  value={defaultOriginCity}
+                  origins={dataset.origins}
+                  onChange={setDefaultOriginCity}
+                  placeholder="Otomatis / cari kota asal..."
+                />
                 <div>
                   <label htmlFor="prof-members" className="mb-1.5 block text-xs font-bold text-ink">
                     Default Jumlah Anggota

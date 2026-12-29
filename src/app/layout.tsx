@@ -1,6 +1,10 @@
 import type { Metadata } from "next";
 import { Bricolage_Grotesque, Plus_Jakarta_Sans } from "next/font/google";
 import { TripWiseProvider } from "@/context/TripWiseContext";
+import {
+  loadPublicDemoUsernames,
+  loadServerDataset,
+} from "@/lib/csv-dataset";
 import "./globals.css";
 
 const bricolage = Bricolage_Grotesque({
@@ -28,10 +32,15 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const initialDataset = loadServerDataset();
+  const demoUsers = loadPublicDemoUsernames();
+
   return (
     <html lang="id" className={`${bricolage.variable} ${jakarta.variable}`}>
       <body className="antialiased text-ink">
-        <TripWiseProvider>{children}</TripWiseProvider>
+        <TripWiseProvider initialDataset={initialDataset} demoUsers={demoUsers}>
+          {children}
+        </TripWiseProvider>
       </body>
     </html>
   );
