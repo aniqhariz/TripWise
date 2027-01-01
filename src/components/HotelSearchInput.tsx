@@ -2,10 +2,13 @@
 
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Building2, Hotel, Search, X } from "lucide-react";
+import { RupiahInput } from "@/components/RupiahInput";
 import { formatRupiah } from "@/lib/format";
+import { getEligibleRooms } from "@/lib/trip-generator";
 import type {
   CityItem,
   CustomHotelPreference,
+  FacilityKey,
   HotelItem,
 } from "@/types/trip";
 
@@ -32,6 +35,7 @@ interface HotelSearchInputProps {
   label?: string;
   city: CityItem;
   hotels: HotelItem[];
+  requiredFacilities: FacilityKey[];
   memberCount: number;
   totalDays: number;
   selectedHotelId?: string;
@@ -45,6 +49,7 @@ export function HotelSearchInput({
   label,
   city,
   hotels,
+  requiredFacilities,
   memberCount,
   totalDays,
   selectedHotelId,
@@ -76,9 +81,12 @@ export function HotelSearchInput({
   );
 
   const avgCityNightPrice = useMemo(() => {
-    if (hotels.length === 0) return 1_100_000;
-    const sum = hotels.reduce((acc, h) => acc + h.pricePerRoomPerNight, 0);
-    return Math.round(sum / hotels.length / 50_000) * 50_000;
+    if (hotels.length === 0) return 450_000;
+    const sorted = hotels
+      .map((h) => h.pricePerRoomPerNight)
+      .sort((a, b) => a - b);
+    const median = sorted[Math.floor(sorted.length / 2)];
+    return Math.max(150_000, Math.round(median / 50_000) * 50_000);
   }, [hotels]);
 
   const valueLabel = customHotel?.name ?? selectedHotel?.name ?? "";
@@ -151,15 +159,18 @@ export function HotelSearchInput({
           h.area.toLowerCase().includes(q),
       )
       .map((h) => {
-        const roomPrices = h.rooms.map((r) => r.pricePerNight);
+        const eligibleRooms = getEligibleRooms(h, requiredFacilities);
+        const pool = eligibleRooms.length > 0 ? eligibleRooms : h.rooms;
+        const roomPrices = pool.map((r) => r.pricePerNight);
         const minP = Math.min(...roomPrices);
         const maxP = Math.max(...roomPrices);
+        const bestRoom = pool.find((r) => r.pricePerNight === minP);
         return {
           kind: "listed",
           key: h.id,
           hotelId: h.id,
           title: h.name,
-          subtitle: `${h.area} · Total ${formatRupiah(minP * roomsNeeded * nights)} (${roomsNeeded} kmr × ${nights} mlm)`,
+          subtitle: `${h.area}${bestRoom ? ` · ${bestRoom.roomType}` : ""} · Total ${formatRupiah(minP * roomsNeeded * nights)} (${roomsNeeded} kmr × ${nights} mlm)`,
           pricePerNight: minP,
           maxPricePerNight: maxP,
           area: h.area,
@@ -213,6 +224,7 @@ export function HotelSearchInput({
     query,
     draftQuery,
     hotels,
+    requiredFacilities,
     roomsNeeded,
     nights,
     remoteResults,
@@ -333,7 +345,7 @@ export function HotelSearchInput({
           <ul
             id={listId}
             role="listbox"
-            className="absolute left-0 right-0 top-[calc(100%+6px)] z-[620] max-h-80 overflow-y-auto rounded-2xl border border-border-soft bg-white p-1.5 shadow-xl"
+            className="tw-scroll-thin absolute left-0 right-0 top-[calc(100%+6px)] z-[620] max-h-80 overflow-y-auto rounded-2xl border border-border-soft bg-white p-1.5 shadow-xl"
           >
             {loading ? (
               <li className="px-3 py-2 text-xs font-medium text-ink-muted">
@@ -420,25 +432,23 @@ export function HotelSearchInput({
               htmlFor={`${inputId}-price`}
               className="font-bold text-brand-dark"
             >
-              Harga / Malam (Rp)
+              Harga / Malam
             </label>
             <span className="font-bold text-ink">
               Total: {formatRupiah(customHotel.pricePerNight * roomsNeeded * nights)}
             </span>
           </div>
-          <input
+          <RupiahInput
             id={`${inputId}-price`}
-            type="number"
-            min={150000}
-            step={50000}
             value={customHotel.pricePerNight}
-            onChange={(e) =>
+            onValueChange={(nextVal) =>
               onSelectCustom({
                 ...customHotel,
-                pricePerNight: Math.max(150_000, Number(e.target.value) || 0),
+                pricePerNight: nextVal,
               })
             }
-            className="min-h-10 w-full rounded-lg border border-border-soft bg-white px-3 text-xs font-semibold text-ink focus:border-brand-dark"
+            placeholder="450.000"
+            compact
           />
           <p className="text-[11px] text-ink-muted">
             Plan A memakai harga ini ({roomsNeeded} kmr × {nights} mlm).

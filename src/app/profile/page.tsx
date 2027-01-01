@@ -13,6 +13,7 @@ import {
 import { AppShell } from "@/components/AppShell";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { OriginSearchInput } from "@/components/OriginSearchInput";
+import { RupiahInput } from "@/components/RupiahInput";
 import { useTripWise } from "@/context/TripWiseContext";
 import { FACILITY_OPTIONS } from "@/data/mock-dataset";
 import type { FacilityKey } from "@/types/trip";
@@ -331,20 +332,13 @@ function ProfileContent() {
                     className="min-h-12 w-full rounded-xl border border-border-soft bg-white px-4 text-sm text-ink focus:border-brand-dark"
                   />
                 </div>
-                <div>
-                  <label htmlFor="prof-budget" className="mb-1.5 block text-xs font-bold text-ink">
-                    Default Batas Budget (Rp)
-                  </label>
-                  <input
-                    id="prof-budget"
-                    type="number"
-                    min={200000}
-                    step={50000}
-                    value={defaultBudget}
-                    onChange={(e) => setDefaultBudget(Number(e.target.value))}
-                    className="min-h-12 w-full rounded-xl border border-border-soft bg-white px-4 text-sm text-ink focus:border-brand-dark"
-                  />
-                </div>
+                <RupiahInput
+                  id="prof-budget"
+                  label="Default Batas Budget"
+                  value={defaultBudget}
+                  onValueChange={setDefaultBudget}
+                  placeholder="12.000.000"
+                />
               </div>
 
               <fieldset className="mt-4">
@@ -359,8 +353,8 @@ function ProfileContent() {
                         key={opt.key}
                         className={`inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-lg border px-3.5 text-xs font-semibold transition-colors ${
                           checked
-                            ? "border-brand-dark bg-brand-dark text-white"
-                            : "border-border-soft bg-white text-ink hover:bg-subtle"
+                            ? "border-brand-strong bg-subtle text-brand-dark"
+                            : "border-border-soft bg-white text-ink hover:bg-canvas"
                         }`}
                       >
                         <input

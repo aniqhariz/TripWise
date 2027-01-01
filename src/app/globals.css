@@ -56,10 +56,81 @@
   font-family: var(--font-bricolage), "Bricolage Grotesque", system-ui, sans-serif;
 }
 
-/* Flat, crisp Figma card surface: zero blur soup (R-10, R-12) */
+/* Crisp card surface with subtle elevation (no blur soup) */
 .tw-card {
   background-color: #ffffff;
   border: 1px solid #d3e4f8;
+  box-shadow: 0 2px 10px rgba(10, 31, 61, 0.04);
+}
+
+.tw-card-interactive {
+  background-color: #ffffff;
+  border: 1px solid #d3e4f8;
+  box-shadow: 0 2px 10px rgba(10, 31, 61, 0.04);
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    transform 0.2s ease;
+}
+
+.tw-card-interactive:hover {
+  border-color: #90caf9;
+  box-shadow: 0 8px 22px rgba(10, 31, 61, 0.08);
+}
+
+/* Thin accessible scrollbar for dropdowns & side lists (WCAG 1.4.11 >= 3:1 thumb) */
+.tw-scroll-thin {
+  --scrollbar-thumb: #5b7fa8;
+  --scrollbar-track: #f0f6fc;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+@supports not (scrollbar-color: auto) {
+  .tw-scroll-thin {
+    scrollbar-width: auto;
+  }
+
+  .tw-scroll-thin::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  .tw-scroll-thin::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 999px;
+  }
+
+  .tw-scroll-thin::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+}
+
+/* Semantic styled progress bar for Split Bill allocation */
+.tw-progress {
+  appearance: none;
+  border: 0 solid;
+  border-radius: 999px;
+  overflow: clip;
+  inline-size: 100%;
+  block-size: 8px;
+  background: var(--progress-bar-track, #e3f2fd);
+}
+
+.tw-progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+.tw-progress::-webkit-progress-value {
+  background: var(--progress-bar-fill, #0d47a1);
+  border-radius: 999px;
+  transition: inline-size 0.25s ease;
+}
+
+.tw-progress::-moz-progress-bar {
+  background: var(--progress-bar-fill, #0d47a1);
+  border-radius: 999px;
+  transition: inline-size 0.25s ease;
 }
 
 /* Selective glass accent ONLY for hero form / weather orb / floating mobile dock (R-10 dose cap) */
@@ -83,15 +154,72 @@
   outline-offset: 2px;
 }
 
-/* Native modal dialog backdrop & scroll containment */
+/* Native modal dialog entry/exit animation, backdrop & scroll containment */
+dialog {
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.22s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog {
+    transform: scale(0.97);
+  }
+}
+
+dialog[open] {
+  opacity: 1;
+}
+
+@starting-style {
+  dialog[open] {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open] {
+    transform: scale(1);
+  }
+
+  @starting-style {
+    dialog[open] {
+      transform: scale(0.97);
+    }
+  }
+}
+
 dialog:modal {
   overscroll-behavior: contain;
 }
 
 dialog::backdrop {
-  background: rgba(10, 31, 61, 0.48);
+  background-color: rgba(10, 31, 61, 0);
   overflow: hidden;
   overscroll-behavior: contain;
+  transition-property: background-color, display, overlay;
+  transition-duration: 0.22s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+dialog[open]::backdrop {
+  background-color: rgba(10, 31, 61, 0.48);
+}
+
+@starting-style {
+  dialog[open]::backdrop {
+    background-color: rgba(10, 31, 61, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog,
+  dialog::backdrop {
+    transition-duration: 0.08s;
+  }
 }
 
 /* Non-intrusive post-interaction validation */

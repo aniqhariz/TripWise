@@ -4,11 +4,13 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { TripWiseLogo } from "@/components/AppShell";
+import { DatePickerInput } from "@/components/DatePickerInput";
 import {
   LocationSearchInput,
   type LocationSelection,
 } from "@/components/LocationSearchInput";
 import { OriginSearchInput } from "@/components/OriginSearchInput";
+import { RupiahInput } from "@/components/RupiahInput";
 import { useTripWise } from "@/context/TripWiseContext";
 import { isCsvCity } from "@/lib/dynamic-city";
 import type { CityItem } from "@/types/trip";
@@ -22,6 +24,10 @@ export default function LandingPage() {
     () => dataset.cities[0],
   );
   const [originCity, setOriginCity] = useState("");
+  const [originCoords, setOriginCoords] = useState<{
+    lat: number;
+    lng: number;
+  } | null>(null);
   const [departureDate, setDepartureDate] = useState("2026-12-18");
   const [totalDays, setTotalDays] = useState(3);
   const [memberCount, setMemberCount] = useState(4);
@@ -41,6 +47,8 @@ export default function LandingPage() {
     }
     const payload = {
       originCity,
+      originLat: originCoords?.lat,
+      originLng: originCoords?.lng,
       cityId: selectedCity.id,
       departureDate,
       totalDays: Math.max(1, Math.min(14, Number(totalDays) || 1)),
@@ -153,7 +161,10 @@ export default function LandingPage() {
                   label="Kota Asal (Transportasi)"
                   value={originCity}
                   origins={dataset.origins}
-                  onChange={setOriginCity}
+                  onChange={(origin, coords) => {
+                    setOriginCity(origin);
+                    setOriginCoords(coords ?? null);
+                  }}
                   placeholder="Otomatis / cari kota asal..."
                 />
 
@@ -167,23 +178,12 @@ export default function LandingPage() {
               </div>
 
               <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
-                <div>
-                  <label
-                    htmlFor="init-date"
-                    className="mb-1.5 block text-xs font-bold text-ink"
-                  >
-                    Tanggal Berangkat
-                  </label>
-                  <input
-                    id="init-date"
-                    name="departureDate"
-                    type="date"
-                    required
-                    value={departureDate}
-                    onChange={(e) => setDepartureDate(e.target.value)}
-                    className="min-h-12 w-full rounded-xl border border-border-soft bg-white px-3 text-sm font-medium text-ink focus:border-brand-dark"
-                  />
-                </div>
+                <DatePickerInput
+                  id="init-date"
+                  label="Tanggal Berangkat"
+                  value={departureDate}
+                  onChange={setDepartureDate}
+                />
 
                 <div>
                   <label
@@ -229,24 +229,15 @@ export default function LandingPage() {
               </div>
 
               <div>
-                <label
-                  htmlFor="init-budget"
-                  className="mb-1.5 block text-xs font-bold text-ink"
-                >
-                  Estimasi Batas Budget Total (Rp)
-                </label>
-                <input
+                <RupiahInput
                   id="init-budget"
                   name="maxBudget"
-                  type="number"
-                  min={200000}
-                  step={50000}
-                  required
-                  inputMode="numeric"
+                  label="Estimasi Batas Budget Total"
                   value={maxBudget}
-                  onChange={(e) => setMaxBudget(Number(e.target.value))}
-                  aria-describedby="budget-help"
-                  className="min-h-12 w-full rounded-xl border border-border-soft bg-white px-3.5 text-sm font-semibold text-ink focus:border-brand-dark"
+                  onValueChange={setMaxBudget}
+                  required
+                  describedBy="budget-help"
+                  placeholder="12.000.000"
                 />
                 <p id="budget-help" className="mt-1.5 text-xs text-ink-muted">
                   Rata-rata per orang:{" "}

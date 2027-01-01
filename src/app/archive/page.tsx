@@ -24,6 +24,15 @@ export default function ArchivePage() {
     }
   };
 
+  const totalArchivedCost = state.archivedTrips.reduce((sum, rec) => {
+    const p =
+      rec.plans.find((pl) => pl.code === rec.activePlanCode) ?? rec.plans[0];
+    return sum + (p?.breakdown.grandTotal ?? 0);
+  }, 0);
+  const uniqueCitiesCount = new Set(
+    state.archivedTrips.map((rec) => rec.params.cityId),
+  ).size;
+
   return (
     <AppShell>
       <div className="space-y-5 pb-8">
@@ -36,11 +45,39 @@ export default function ArchivePage() {
               Perjalanan yang sudah diarsipkan dari Dashboard tersimpan di sini.
             </p>
           </div>
-
-          <span className="rounded-lg border border-border-soft bg-white px-3.5 py-2 text-xs font-bold text-brand-dark">
-            {state.archivedTrips.length} Trip Diarsipkan
-          </span>
         </header>
+
+        {state.archivedTrips.length > 0 ? (
+          <section
+            aria-label="Ringkasan riwayat trip"
+            className="grid grid-cols-1 gap-3 sm:grid-cols-3"
+          >
+            <div className="tw-card rounded-[18px] p-4">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
+                Trip Selesai
+              </p>
+              <p className="font-display mt-1 text-2xl font-bold text-ink">
+                {state.archivedTrips.length}
+              </p>
+            </div>
+            <div className="tw-card rounded-[18px] p-4">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
+                Kota Dikunjungi
+              </p>
+              <p className="font-display mt-1 text-2xl font-bold text-brand-dark">
+                {uniqueCitiesCount}
+              </p>
+            </div>
+            <div className="tw-card rounded-[18px] p-4">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
+                Total Riwayat Biaya
+              </p>
+              <p className="font-display mt-1 text-2xl font-bold text-brand-dark">
+                {formatRupiah(totalArchivedCost)}
+              </p>
+            </div>
+          </section>
+        ) : null}
 
         {state.archivedTrips.length === 0 ? (
           <section className="tw-card flex flex-col items-center rounded-[20px] p-10 text-center">
@@ -67,7 +104,7 @@ export default function ArchivePage() {
               return (
                 <article
                   key={record.id}
-                  className="tw-card flex flex-col overflow-hidden rounded-[20px]"
+                  className="tw-card-interactive flex flex-col overflow-hidden rounded-[20px]"
                 >
                   <div className="relative h-44 w-full">
                     {/* eslint-disable-next-line @next/next/no-img-element */}

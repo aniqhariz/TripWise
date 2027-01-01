@@ -193,34 +193,27 @@ export default function DashboardPage() {
     })),
   ];
 
-  const shortFacilitySummary = plan.selectedRoom.facilities
-    .map((f) => (FACILITY_LABELS[f] ?? f).replace(" Gratis", ""))
-    .join(" · ");
-
   const transportUnitLabel =
     plan.transport.pricingUnit === "per_person" ? "Tiket" : "Armada";
 
   const firstDaySchedule = plan.timeline.filter((t) => t.day === 1).slice(0, 2);
   const firstDayShortDate = formatShortDateId(addDays(plan.departureDate, 0));
+  const userName = state.user?.displayName || "Traveler";
+  const mobileTitleGreeting = `${greetingPrefix}, ${userName}`;
 
   return (
     <AppShell>
       {/* ===================== MOBILE & TABLET BENTO (<xl, matches Figma 103:613) ===================== */}
       <div className="space-y-3.5 pb-6 xl:hidden">
-        {/* Greeting Header */}
-        <header className="relative flex items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3">
-            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-dark font-display text-sm font-bold text-white">
-              {(state.user?.displayName || "A").slice(0, 1).toUpperCase()}
-            </span>
-            <div className="min-w-0">
-              <h1 className="font-display truncate text-base font-bold text-ink">
-                {greetingPrefix} {state.user?.displayName || "Aniq"}
-              </h1>
-              <p className="truncate text-xs font-medium text-ink-muted">
-                Rencana {city.name} · Plan {plan.code} Aktif
-              </p>
-            </div>
+        {/* Greeting Header (single avatar lives in AppShell top bar) */}
+        <header className="relative flex items-center justify-between gap-3 pt-0.5">
+          <div className="min-w-0">
+            <h1 className="font-display truncate text-xl font-bold tracking-tight text-ink">
+              {mobileTitleGreeting}
+            </h1>
+            <p className="truncate text-xs font-medium text-ink-muted">
+              Rencana {city.name} · Plan {plan.code} Aktif · {dateRangeLabel}
+            </p>
           </div>
 
           <button
@@ -228,7 +221,7 @@ export default function DashboardPage() {
             onClick={() => setMobileNotifOpen((v) => !v)}
             aria-expanded={mobileNotifOpen}
             aria-label="Notifikasi"
-            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border-soft bg-white text-ink"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border-soft bg-white text-ink shadow-xs"
           >
             <Bell className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -355,7 +348,8 @@ export default function DashboardPage() {
                   Hari 1 ({firstDayShortDate.dayNum} {firstDayShortDate.monthShort})
                 </p>
                 <p className="mt-0.5 text-[10px] font-semibold leading-tight text-white">
-                  {firstDaySchedule[0]?.time} {city.defaultHubCode}
+                  {firstDaySchedule[0]?.time} {plan.transport.originCode} →{" "}
+                  {plan.transport.destinationCode}
                   {firstDaySchedule[1] ? ` · ${firstDaySchedule[1].time} Wisata` : ""}
                 </p>
               </div>
@@ -385,9 +379,20 @@ export default function DashboardPage() {
                 <h2 className="font-display mt-1 truncate text-[15px] font-bold text-ink">
                   {plan.hotel.name}
                 </h2>
-                <p className="truncate text-[10.5px] text-ink-muted">
-                  {plan.roomsNeeded} Kmr · {plan.selectedRoom.roomType} ({plan.selectedRoom.bedType}) · {shortFacilitySummary}
+                <p className="text-[11px] font-medium text-ink-muted">
+                  {plan.roomsNeeded} Kmr · {plan.selectedRoom.roomType} (
+                  {plan.selectedRoom.bedType})
                 </p>
+                <div className="mt-1.5 flex flex-wrap gap-1">
+                  {plan.selectedRoom.facilities.map((f) => (
+                    <span
+                      key={f}
+                      className="rounded-md bg-subtle/85 px-2 py-0.5 text-[10px] font-semibold text-brand-dark"
+                    >
+                      {FACILITY_LABELS[f] ?? f}
+                    </span>
+                  ))}
+                </div>
               </div>
             </div>
 
@@ -403,6 +408,57 @@ export default function DashboardPage() {
                 Buka Split Bill
               </button>
             </div>
+          </section>
+
+          {/* Mobile Daily Spending Wave & Interactive Timeline */}
+          <section className="tw-card rounded-[20px] p-4">
+            <DailySpendingWave
+              points={plan.dailyExpenses}
+              totalAmount={plan.breakdown.grandTotal}
+            />
+          </section>
+
+          <section className="tw-card rounded-[20px] p-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-display text-sm font-bold text-ink">
+                Timeline Harian
+              </h2>
+              <div className="flex flex-wrap gap-1.5">
+                {Array.from({ length: plan.totalDays }, (_, i) => i + 1).map(
+                  (d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => setSelectedDay(d)}
+                      className={`min-h-8 rounded-full border px-2.5 text-[11px] font-bold transition-colors ${
+                        clampedDay === d
+                          ? "border-brand-strong bg-subtle text-brand-dark"
+                          : "border-transparent bg-canvas text-ink-muted"
+                      }`}
+                    >
+                      H{d}
+                    </button>
+                  ),
+                )}
+              </div>
+            </div>
+            <ul className="mt-3 space-y-2">
+              {dayTimeline.map((entry, idx) => (
+                <li
+                  key={`mob-${entry.time}-${idx}`}
+                  className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs ${
+                    entry.highlight
+                      ? "bg-brand-light/55 font-semibold text-navy"
+                      : "bg-subtle/60 text-ink"
+                  }`}
+                >
+                  <span className="shrink-0 font-bold text-brand-dark">
+                    {entry.time}
+                  </span>
+                  <span className="truncate font-medium">{entry.title}</span>
+                </li>
+              ))}
+            </ul>
           </section>
 
           {/* Mobile/Tablet Live Interactive OpenStreetMap Card */}
@@ -462,11 +518,14 @@ export default function DashboardPage() {
         {/* Greeting + Financial Summary Strip */}
         <header className="flex items-end justify-between gap-4">
           <div>
-            <h1 className="font-display text-[22px] font-bold tracking-tight text-ink">
-              {greetingPrefix.toUpperCase()}{" "}
-              {(state.user?.displayName || "Aniq").toUpperCase()} - RENCANA{" "}
-              {city.name.toUpperCase()} AKTIF
-            </h1>
+            <div className="flex items-center gap-2.5">
+              <h1 className="font-display text-[26px] font-bold tracking-tight text-ink">
+                {greetingPrefix}, {userName}
+              </h1>
+              <span className="rounded-full border border-border-strong/70 bg-subtle px-3 py-0.5 text-[11px] font-bold text-brand-dark">
+                {city.name} · Plan {plan.code} Aktif
+              </span>
+            </div>
             <p className="mt-0.5 text-xs text-ink-muted">
               {plan.title} · {dateRangeLabel} · {plan.memberCount} Anggota · Semua
               komponen trip sudah tersusun
@@ -548,7 +607,7 @@ export default function DashboardPage() {
                   <Link
                     key={item.id}
                     href="/discover"
-                    className="group relative block h-[78px] overflow-hidden rounded-xl bg-navy"
+                    className="group relative block h-[78px] overflow-hidden rounded-xl border border-transparent bg-navy transition-all hover:border-brand-light hover:shadow-md"
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img

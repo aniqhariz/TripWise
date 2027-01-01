@@ -5,7 +5,9 @@ export interface FacilityOption {
   label: string;
 }
 
-export type RoomType = "Standard Room" | "Superior Room" | "Deluxe Room";
+export type RoomType = string;
+
+export type StayType = "hotel" | "pod" | "cabin" | "guesthouse";
 
 export interface HotelRoomOption {
   roomType: RoomType;
@@ -76,6 +78,7 @@ export interface HotelItem {
   id: string;
   cityId: string;
   name: string;
+  stayType?: StayType;
   area: string;
   pricePerRoomPerNight: number;
   guestsPerRoom: number;
@@ -122,7 +125,9 @@ export interface PublicDemoUser {
 }
 
 export interface InitialSearchInput {
-  originCity: string; // "" for Otomatis / Semua, or "Bogor" / "Jakarta" / "Tangerang"
+  originCity: string;
+  originLat?: number;
+  originLng?: number;
   cityId: string;
   departureDate: string;
   totalDays: number;
@@ -189,6 +194,7 @@ export interface GeneratedPlan {
   destinations: DestinationItem[];
   selectedRentalDestinationIds: string[];
   requiredFacilities: FacilityKey[];
+  mealRatePerPaxPerDay?: number;
   breakdown: PlanBreakdown;
   dailyExpenses: DailyExpensePoint[];
   timeline: TimelineEntry[];

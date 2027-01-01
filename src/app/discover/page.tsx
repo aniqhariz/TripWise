@@ -212,10 +212,10 @@ export default function DiscoverPage() {
                   key={cat}
                   type="button"
                   onClick={() => setCategory(cat)}
-                  className={`min-h-9 rounded-lg px-2.5 text-xs font-semibold transition-colors ${
+                  className={`min-h-10 rounded-lg border px-3 text-xs font-semibold transition-colors ${
                     active
-                      ? "bg-brand-dark text-white"
-                      : "border border-border-soft bg-white text-ink-muted hover:bg-subtle hover:text-ink"
+                      ? "border-brand-strong bg-subtle text-brand-dark"
+                      : "border-border-soft bg-white text-ink-muted hover:bg-canvas hover:text-ink"
                   }`}
                 >
                   {cat}
@@ -397,7 +397,7 @@ export default function DiscoverPage() {
                   </button>
                 ) : null}
               </div>
-              <ul className="mt-2.5 max-h-56 space-y-1.5 overflow-y-auto">
+              <ul className="tw-scroll-thin mt-2.5 max-h-56 space-y-1.5 overflow-y-auto pr-1">
                 {filteredDestinations.map((d) => (
                   <li key={d.id}>
                     <button

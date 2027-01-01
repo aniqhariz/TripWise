@@ -139,7 +139,24 @@ export default function LoginPage() {
         </section>
 
         {/* Auth Form Card */}
-        <section className="tw-card rounded-[22px] p-6 sm:p-8 lg:col-span-7">
+        <section className="tw-card overflow-hidden rounded-[22px] lg:col-span-7">
+          {/* Mobile & Tablet Scenic Strip */}
+          <div className="relative h-28 w-full bg-navy lg:hidden">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={pendingCity?.heroImage ?? "/images/bandung.jpg"}
+              alt={pendingCity ? `Panorama ${pendingCity.name}` : "Gedung Sate Bandung"}
+              width={640}
+              height={224}
+              className="h-full w-full object-cover"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-navy/85 via-navy/35 to-transparent" />
+            <p className="font-display absolute bottom-3 left-5 right-5 text-base font-bold text-white">
+              Rencana, Draft &amp; Split Bill di Satu Akun
+            </p>
+          </div>
+
+          <div className="p-6 sm:p-8">
           <div className="inline-flex rounded-lg border border-border-soft bg-canvas p-1">
             <button
               type="button"
@@ -348,7 +365,7 @@ export default function LoginPage() {
                       setUsername(u.username);
                       setErrorMsg(null);
                     }}
-                    className="min-h-8 rounded-lg border border-border-soft bg-white px-2.5 text-[11px] font-semibold text-brand-dark hover:bg-subtle"
+                    className="min-h-9 rounded-lg border border-border-soft bg-white px-3 text-[11px] font-semibold text-brand-dark hover:bg-subtle md:min-h-8"
                   >
                     {u.username}
                   </button>
@@ -371,6 +388,7 @@ export default function LoginPage() {
               Validasi login dijalankan di server (`/api/auth/login`). Password
               tidak dikirim ke browser.
             </p>
+          </div>
           </div>
         </section>
       </main>

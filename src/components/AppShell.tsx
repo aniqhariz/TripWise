@@ -89,9 +89,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   if (!hydrated || !state.user) {
     return (
-      <div className="flex min-h-dvh items-center justify-center p-6">
-        <div className="tw-card rounded-xl px-5 py-3 text-sm font-medium text-ink-muted">
-          Memuat ruang perjalanan TripWise...
+      <div className="min-h-dvh bg-canvas px-4 py-4 md:px-6">
+        <div className="mx-auto max-w-[1392px] space-y-5" aria-hidden="true">
+          <div className="flex items-center justify-between gap-4 border-b border-border-soft/60 pb-3">
+            <div className="h-9 w-32 rounded-full bg-subtle" />
+            <div className="hidden h-10 w-80 rounded-full bg-white border border-border-soft md:block" />
+            <div className="h-10 w-10 rounded-full bg-subtle" />
+          </div>
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+            <div className="h-64 rounded-[20px] border border-border-soft bg-white lg:col-span-4" />
+            <div className="h-64 rounded-[20px] border border-border-soft bg-white lg:col-span-5" />
+            <div className="h-64 rounded-[20px] border border-border-soft bg-white lg:col-span-3" />
+          </div>
+          <p className="text-center text-xs font-medium text-ink-muted">
+            Menyiapkan ruang perjalanan TripWise...
+          </p>
         </div>
       </div>
     );

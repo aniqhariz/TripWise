@@ -7,14 +7,16 @@ import {
   Car,
   Check,
   FileText,
-  MapPin,
   Plus,
   Save,
   Trash2,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { DatePickerInput } from "@/components/DatePickerInput";
+import { DestinationSearchInput } from "@/components/DestinationSearchInput";
 import { HotelSearchInput } from "@/components/HotelSearchInput";
+import { RupiahInput } from "@/components/RupiahInput";
 import { SplitBillEditor } from "@/components/SplitBillEditor";
 import {
   LocationSearchInput,
@@ -35,9 +37,22 @@ import { formatDateRangeId, formatRupiah } from "@/lib/format";
 import {
   createInitialSplitBill,
   generateThreePlans,
+  getEligibleRooms,
   recalculatePlan,
 } from "@/lib/trip-generator";
-import type { GeneratedPlan, SplitBillState, TripSearchParams } from "@/types/trip";
+import type {
+  GeneratedPlan,
+  SplitBillState,
+  StayType,
+  TripSearchParams,
+} from "@/types/trip";
+
+const STAY_TYPE_LABELS: Record<StayType, string> = {
+  hotel: "Hotel",
+  pod: "Pod / Kapsul",
+  cabin: "Kabin / Glamping",
+  guesthouse: "Guesthouse",
+};
 
 type TripStage = "search" | "compare" | "split" | "saved";
 
@@ -127,6 +142,7 @@ function TripsWorkspace() {
     switchActivePlan,
     updateActivePlanRentals,
     registerCustomCity,
+    addCustomDestination,
   } = useTripWise();
 
   const userDefaults = {
@@ -153,6 +169,7 @@ function TripsWorkspace() {
   );
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [deleteDraftId, setDeleteDraftId] = useState<string | null>(null);
+  const [stayTypeFilter, setStayTypeFilter] = useState<"all" | StayType>("all");
 
   const city = resolveCity(params.cityId);
   const cityDestinations = useMemo(
@@ -161,10 +178,50 @@ function TripsWorkspace() {
     [params.cityId, state.customDestinations],
   );
   const cityHotels = useMemo(() => resolveHotels(params.cityId), [params.cityId]);
-  const transportOptions = useMemo(
-    () => resolveTransportOptions(params.cityId, params.originCity),
-    [params.cityId, params.originCity],
+  const availableStayTypes = useMemo<StayType[]>(() => {
+    const present = new Set<StayType>();
+    for (const h of cityHotels) {
+      present.add(h.stayType ?? "hotel");
+    }
+    return (["hotel", "pod", "cabin", "guesthouse"] as StayType[]).filter((st) =>
+      present.has(st),
+    );
+  }, [cityHotels]);
+  const activeStayTypeFilter: "all" | StayType =
+    stayTypeFilter !== "all" && availableStayTypes.includes(stayTypeFilter)
+      ? stayTypeFilter
+      : "all";
+  const matchedHotels = useMemo(
+    () =>
+      cityHotels
+        .filter(
+          (hotel) =>
+            activeStayTypeFilter === "all" ||
+            (hotel.stayType ?? "hotel") === activeStayTypeFilter,
+        )
+        .map((hotel) => {
+          const eligibleRooms = getEligibleRooms(hotel, params.requiredFacilities);
+          if (eligibleRooms.length === 0) return null;
+          return { hotel, room: eligibleRooms[0] };
+        })
+        .filter(
+          (item): item is { hotel: (typeof cityHotels)[number]; room: (typeof cityHotels)[number]["rooms"][number] } =>
+            item !== null,
+        )
+        .sort((a, b) => a.room.pricePerNight - b.room.pricePerNight),
+    [cityHotels, activeStayTypeFilter, params.requiredFacilities],
   );
+  const transportOptions = useMemo(
+    () =>
+      resolveTransportOptions(
+        params.cityId,
+        params.originCity,
+        params.originLat,
+        params.originLng,
+      ),
+    [params.cityId, params.originCity, params.originLat, params.originLng],
+  );
+  const previewNights = Math.max(1, (Number(params.totalDays) || 1) - 1);
 
   const chosenPlan =
     generatedPlans.find((p) => p.code === selectedPlanCode) ?? generatedPlans[0];
@@ -179,6 +236,7 @@ function TripsWorkspace() {
       registerCustomCity(selection.city);
     }
     const dests = resolveDestinations(selection.city.id);
+    setStayTypeFilter("all");
     setParams((prev) => ({
       ...prev,
       cityId: selection.city.id,
@@ -287,64 +345,108 @@ function TripsWorkspace() {
       Boolean(d.optionalRental),
     );
     const isRecommended = plan.code === "A";
+    const cardImage =
+      plan.code === "A"
+        ? plan.hotel.imageUrl
+        : plan.code === "B"
+          ? city.heroImage
+          : (plan.destinations[0]?.imageUrl ?? city.heroImage);
 
     return (
       <article
         key={plan.code}
-        className={`flex flex-col justify-between rounded-[20px] border bg-white p-5 ${
-          isRecommended ? "border-brand-dark ring-1 ring-brand-dark/20" : "border-border-soft"
+        className={`flex flex-col justify-between overflow-hidden rounded-[22px] border bg-white transition-all hover:shadow-md ${
+          isRecommended
+            ? "border-brand-dark shadow-[0_4px_16px_rgba(13,71,161,0.12)]"
+            : "border-border-soft shadow-[0_2px_10px_rgba(10,31,61,0.04)] hover:border-brand-strong"
         }`}
       >
         <div>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span
-              className={`rounded-full px-3 py-1 text-[11px] font-bold ${
-                isRecommended
-                  ? "bg-brand-dark text-white"
-                  : plan.code === "B"
-                    ? "bg-[#E8F8F0] text-[#0F7B4D]"
-                    : "bg-subtle text-brand-dark"
-              }`}
-            >
-              {plan.focusLabel}
-            </span>
-            <span
-              className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                plan.breakdown.isWithinBudget
-                  ? "bg-[#E8F8F0] text-[#0F7B4D]"
-                  : "bg-red-50 text-red-700"
-              }`}
-            >
-              {plan.breakdown.isWithinBudget ? "Masuk Budget" : "Melebihi Budget"}
-            </span>
-          </div>
-
-          <h2 className="font-display mt-3 text-lg font-bold text-ink">
-            {plan.title}
-          </h2>
-          <p className="mt-1 text-xs leading-relaxed text-ink-muted">
-            {plan.summary}
-          </p>
-
-          <div className="mt-4 rounded-xl bg-canvas p-3.5">
-            <p className="text-[11px] font-semibold text-ink-muted">
-              Estimasi Total Pengeluaran
-            </p>
-            <p className="font-display text-2xl font-bold text-brand-dark">
-              {formatRupiah(plan.breakdown.grandTotal)}
-            </p>
-            <p className="mt-0.5 text-xs font-medium text-ink-muted">
-              {formatRupiah(plan.breakdown.perPerson)} / orang ·{" "}
-              <strong
-                className={
-                  plan.breakdown.isWithinBudget ? "text-[#0F7B4D]" : "text-red-700"
-                }
+          <div className="relative h-32 w-full bg-navy">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={cardImage}
+              alt={`${plan.hotel.name} untuk ${plan.title}`}
+              width={480}
+              height={220}
+              className="h-full w-full object-cover"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-navy/85 via-navy/25 to-navy/15" />
+            <div className="absolute inset-x-3.5 top-3 flex flex-wrap items-center justify-between gap-2">
+              <span
+                className={`rounded-full px-3 py-1 text-[11px] font-bold ${
+                  isRecommended
+                    ? "bg-brand-dark text-white"
+                    : plan.code === "B"
+                      ? "bg-[#E8F8F0] text-[#0F7B4D]"
+                      : "bg-white/95 text-brand-dark"
+                }`}
               >
-                {plan.breakdown.isWithinBudget ? "Sisa" : "Lebih"}{" "}
-                {formatRupiah(Math.abs(plan.breakdown.remainingBudget))}
-              </strong>
-            </p>
+                {plan.focusLabel}
+              </span>
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                  plan.breakdown.isWithinBudget
+                    ? "bg-[#E8F8F0] text-[#0F7B4D]"
+                    : "bg-red-50 text-red-700"
+                }`}
+              >
+                {plan.breakdown.isWithinBudget ? "Masuk Budget" : "Melebihi Budget"}
+              </span>
+            </div>
+            <h2 className="font-display absolute bottom-2.5 left-4 right-4 truncate text-base font-bold text-white">
+              {plan.title}
+            </h2>
           </div>
+
+          <div className="p-5">
+            <p className="text-xs leading-relaxed text-ink-muted">
+              {plan.summary}
+            </p>
+
+            <div className="mt-3.5 rounded-xl border border-border-soft/70 bg-canvas p-3.5">
+              <p className="text-[11px] font-semibold text-ink-muted">
+                Estimasi Total Pengeluaran
+              </p>
+              <p className="font-display text-2xl font-bold text-brand-dark">
+                {formatRupiah(plan.breakdown.grandTotal)}
+              </p>
+              <p className="mt-0.5 text-xs font-medium text-ink-muted">
+                {formatRupiah(plan.breakdown.perPerson)} / orang ·{" "}
+                <strong
+                  className={
+                    plan.breakdown.isWithinBudget ? "text-[#0F7B4D]" : "text-red-700"
+                  }
+                >
+                  {plan.breakdown.isWithinBudget ? "Sisa" : "Lebih"}{" "}
+                  {formatRupiah(Math.abs(plan.breakdown.remainingBudget))}
+                </strong>
+              </p>
+
+              {/* Mini composition bar */}
+              <div className="mt-2.5 flex h-2 w-full gap-0.5 overflow-hidden rounded-full bg-white">
+                <span
+                  className="rounded-full bg-brand-dark"
+                  style={{ width: `${plan.breakdown.hotelSharePct}%` }}
+                  title={`Hotel ${plan.breakdown.hotelSharePct}%`}
+                />
+                <span
+                  className="rounded-full bg-brand-mid"
+                  style={{ width: `${plan.breakdown.wisataMakanSharePct}%` }}
+                  title={`Wisata & Makan ${plan.breakdown.wisataMakanSharePct}%`}
+                />
+                <span
+                  className="rounded-full bg-brand-light"
+                  style={{ width: `${plan.breakdown.transportSharePct}%` }}
+                  title={`Transport ${plan.breakdown.transportSharePct}%`}
+                />
+              </div>
+              <p className="mt-1.5 text-[10.5px] font-medium text-ink-muted">
+                Hotel {plan.breakdown.hotelSharePct}% · Wisata{" "}
+                {plan.breakdown.wisataMakanSharePct}% · Transport{" "}
+                {plan.breakdown.transportSharePct}%
+              </p>
+            </div>
 
           <dl className="mt-4 space-y-2 text-xs">
             <div className="flex justify-between gap-2">
@@ -360,6 +462,11 @@ function TripsWorkspace() {
                 Transport: {plan.transport.name} dari {plan.transport.originCity} (
                 {plan.transportUnits}{" "}
                 {plan.transport.pricingUnit === "per_person" ? "tiket" : "armada"})
+                {plan.transport.id.startsWith("est-private-") ? (
+                  <span className="block text-[10.5px] font-medium text-brand-text">
+                    {plan.transport.notes}
+                  </span>
+                ) : null}
               </dt>
               <dd className="shrink-0 font-bold text-ink">
                 {formatRupiah(plan.breakdown.transportTotal)}
@@ -447,19 +554,22 @@ function TripsWorkspace() {
               </span>
             ))}
           </div>
+          </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => handleSelectPlanForSplit(plan.code)}
-          className={`mt-5 inline-flex min-h-11 w-full items-center justify-center rounded-xl px-4 text-sm font-bold transition-colors ${
-            isRecommended
-              ? "bg-brand-dark text-white hover:bg-[#09367d]"
-              : "border border-brand-dark bg-white text-brand-dark hover:bg-subtle"
-          }`}
-        >
-          Pilih Plan {plan.code} &amp; Split Bill
-        </button>
+        <div className="px-5 pb-5">
+          <button
+            type="button"
+            onClick={() => handleSelectPlanForSplit(plan.code)}
+            className={`inline-flex min-h-11 w-full items-center justify-center rounded-xl px-4 text-sm font-bold transition-colors ${
+              isRecommended
+                ? "bg-brand-dark text-white hover:bg-[#09367d]"
+                : "border border-brand-strong bg-subtle/50 text-brand-dark hover:bg-subtle"
+            }`}
+          >
+            Pilih Plan {plan.code} &amp; Split Bill
+          </button>
+        </div>
       </article>
     );
   };
@@ -669,7 +779,7 @@ function TripsWorkspace() {
                   {remainingPlans.map((rp) => (
                     <article
                       key={rp.code}
-                      className="tw-card flex flex-col justify-between gap-4 rounded-[20px] p-5"
+                      className="tw-card-interactive flex flex-col justify-between gap-4 rounded-[20px] p-5"
                     >
                       <div>
                         <div className="flex items-center justify-between gap-2">
@@ -734,10 +844,12 @@ function TripsWorkspace() {
                   label="Kota Asal (Transportasi)"
                   value={params.originCity}
                   origins={dataset.origins}
-                  onChange={(origin) =>
+                  onChange={(origin, coords) =>
                     setParams((p) => ({
                       ...p,
                       originCity: origin,
+                      originLat: coords?.lat,
+                      originLng: coords?.lng,
                       preferredTransportId: undefined,
                     }))
                   }
@@ -752,21 +864,14 @@ function TripsWorkspace() {
                   onSelect={handleLocationSelect}
                 />
 
-                <div>
-                  <label htmlFor="trip-date" className="mb-1.5 block text-xs font-bold text-ink">
-                    Tanggal Berangkat
-                  </label>
-                  <input
-                    id="trip-date"
-                    type="date"
-                    required
-                    value={params.departureDate}
-                    onChange={(e) =>
-                      setParams((p) => ({ ...p, departureDate: e.target.value }))
-                    }
-                    className="min-h-12 w-full rounded-xl border border-border-soft bg-white px-3.5 text-sm font-medium text-ink"
-                  />
-                </div>
+                <DatePickerInput
+                  id="trip-date"
+                  label="Tanggal Berangkat"
+                  value={params.departureDate}
+                  onChange={(iso) =>
+                    setParams((p) => ({ ...p, departureDate: iso }))
+                  }
+                />
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
@@ -807,135 +912,245 @@ function TripsWorkspace() {
                 </div>
               </div>
 
-              <div>
-                <label htmlFor="trip-budget" className="mb-1.5 block text-xs font-bold text-ink">
-                  Estimasi Batas Budget Total (Rp)
-                </label>
-                <input
-                  id="trip-budget"
-                  type="number"
-                  min={200000}
-                  step={50000}
-                  required
-                  value={params.maxBudget}
-                  onChange={(e) =>
-                    setParams((p) => ({ ...p, maxBudget: Number(e.target.value) }))
-                  }
-                  className="min-h-12 w-full rounded-xl border border-border-soft bg-white px-3.5 text-sm font-semibold text-ink"
-                />
-              </div>
+              <RupiahInput
+                id="trip-budget"
+                label="Estimasi Batas Budget Total"
+                value={params.maxBudget}
+                onValueChange={(nextBudget) =>
+                  setParams((p) => ({ ...p, maxBudget: nextBudget }))
+                }
+                required
+                placeholder="12.000.000"
+              />
 
-              <fieldset>
-                <legend className="mb-2 flex items-center gap-1.5 text-xs font-bold text-ink">
-                  <MapPin className="h-3.5 w-3.5 text-brand-dark" aria-hidden="true" />
-                  Destinasi Wisata di {city.name} (pilih minimal 1)
-                </legend>
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                  {cityDestinations.map((dest) => {
-                    const checked = params.selectedDestinationIds.includes(dest.id);
-                    return (
-                      <label
-                        key={dest.id}
-                        className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors ${
-                          checked
-                            ? "border-brand-mid bg-subtle/60"
-                            : "border-border-soft bg-white hover:bg-canvas"
+              <DestinationSearchInput
+                id="trip-dest-search"
+                city={city}
+                destinations={cityDestinations}
+                selectedIds={params.selectedDestinationIds}
+                onToggleId={toggleDestination}
+                onAddCustomDestination={(newDest) => {
+                  addCustomDestination(newDest);
+                  setParams((prev) => ({
+                    ...prev,
+                    selectedDestinationIds: prev.selectedDestinationIds.includes(
+                      newDest.id,
+                    )
+                      ? prev.selectedDestinationIds
+                      : [...prev.selectedDestinationIds, newDest.id],
+                  }));
+                }}
+              />
+
+              <TransportDropdown
+                id="pref-transport"
+                label="Preferensi Transport (Opsional)"
+                value={params.preferredTransportId}
+                memberCount={Math.max(1, Number(params.memberCount) || 1)}
+                options={transportOptions}
+                onChange={(transportId) =>
+                  setParams((p) => ({
+                    ...p,
+                    preferredTransportId: transportId,
+                  }))
+                }
+              />
+
+              {/* Step 1: Tipe & Kebutuhan Penginapan -> Step 2: Opsi Penginapan Sesuai Preferensi */}
+              <section className="space-y-4 rounded-2xl border border-border-soft bg-canvas/70 p-4 sm:p-5">
+                <fieldset>
+                  <legend className="mb-1 text-xs font-bold text-ink">
+                    1. Pilih Tipe &amp; Kebutuhan Penginapan
+                  </legend>
+                  <p className="mb-3 text-[11px] text-ink-muted">
+                    Opsi penginapan di bawah otomatis menyesuaikan ketersediaan di{" "}
+                    {city.name} serta fasilitas yang kamu pilih.
+                  </p>
+
+                  {availableStayTypes.length > 1 ? (
+                    <div className="mb-3 flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setStayTypeFilter("all")}
+                        className={`min-h-9 rounded-full border px-3 text-xs font-semibold transition-colors ${
+                          activeStayTypeFilter === "all"
+                            ? "border-brand-strong bg-subtle text-brand-dark"
+                            : "border-border-soft bg-white text-ink-muted hover:text-ink"
                         }`}
                       >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => toggleDestination(dest.id)}
-                          className="mt-0.5 h-4 w-4 accent-brand-dark"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <p className="text-sm font-bold text-ink">{dest.shortName}</p>
-                          <p className="text-xs text-ink-muted">
-                            {formatRupiah(dest.ticketPricePerPax)} / pax ·{" "}
-                            {dest.category}
-                          </p>
-                          {dest.optionalRental ? (
-                            <p className="mt-0.5 text-[11px] font-semibold text-brand-text">
-                              Tersedia {dest.optionalRental.label}
-                            </p>
-                          ) : null}
-                        </div>
-                      </label>
-                    );
-                  })}
-                </div>
-              </fieldset>
+                        Semua Tipe
+                      </button>
+                      {availableStayTypes.map((st) => (
+                        <button
+                          key={st}
+                          type="button"
+                          onClick={() => setStayTypeFilter(st)}
+                          className={`min-h-9 rounded-full border px-3 text-xs font-semibold transition-colors ${
+                            activeStayTypeFilter === st
+                              ? "border-brand-strong bg-subtle text-brand-dark"
+                              : "border-border-soft bg-white text-ink-muted hover:text-ink"
+                          }`}
+                        >
+                          {STAY_TYPE_LABELS[st]}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <TransportDropdown
-                  id="pref-transport"
-                  label="Preferensi Transport Plan A (Opsional)"
-                  value={params.preferredTransportId}
-                  memberCount={Math.max(1, Number(params.memberCount) || 1)}
-                  options={transportOptions}
-                  onChange={(transportId) =>
-                    setParams((p) => ({
-                      ...p,
-                      preferredTransportId: transportId,
-                    }))
-                  }
-                />
+                  <div className="flex flex-wrap gap-2">
+                    {FACILITY_OPTIONS.map((opt) => {
+                      const checked = params.requiredFacilities.includes(opt.key);
+                      return (
+                        <label
+                          key={opt.key}
+                          className={`inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-lg border px-3.5 text-xs font-semibold transition-colors ${
+                            checked
+                              ? "border-brand-strong bg-subtle text-brand-dark"
+                              : "border-border-soft bg-white text-ink hover:bg-canvas"
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleFacility(opt.key)}
+                            className="sr-only"
+                          />
+                          {checked ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : null}
+                          {opt.label}
+                        </label>
+                      );
+                    })}
+                  </div>
+                </fieldset>
 
-                <HotelSearchInput
-                  id="pref-hotel"
-                  label="Preferensi Hotel Plan A (Opsional)"
-                  city={city}
-                  hotels={cityHotels}
-                  memberCount={Math.max(1, Number(params.memberCount) || 1)}
-                  totalDays={Math.max(1, Number(params.totalDays) || 1)}
-                  selectedHotelId={params.preferredHotelId}
-                  customHotel={params.preferredCustomHotel}
-                  onSelectListed={(hotelId) =>
-                    setParams((p) => ({
-                      ...p,
-                      preferredHotelId: hotelId,
-                      preferredCustomHotel: undefined,
-                    }))
-                  }
-                  onSelectCustom={(customHotel) =>
-                    setParams((p) => ({
-                      ...p,
-                      preferredHotelId: undefined,
-                      preferredCustomHotel: customHotel,
-                    }))
-                  }
-                />
-              </div>
-
-              <fieldset>
-                <legend className="mb-2 text-xs font-bold text-ink">
-                  Kebutuhan / Fasilitas Penginapan (Opsional)
-                </legend>
-                <div className="flex flex-wrap gap-2">
-                  {FACILITY_OPTIONS.map((opt) => {
-                    const checked = params.requiredFacilities.includes(opt.key);
-                    return (
-                      <label
-                        key={opt.key}
-                        className={`inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-lg border px-3.5 text-xs font-semibold transition-colors ${
-                          checked
-                            ? "border-brand-dark bg-brand-dark text-white"
-                            : "border-border-soft bg-white text-ink hover:bg-subtle"
-                        }`}
+                <div className="space-y-3 border-t border-border-soft pt-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-ink">
+                      2. Opsi Penginapan Sesuai Preferensi ({matchedHotels.length})
+                    </p>
+                    {params.preferredHotelId || params.preferredCustomHotel ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setParams((p) => ({
+                            ...p,
+                            preferredHotelId: undefined,
+                            preferredCustomHotel: undefined,
+                          }))
+                        }
+                        className="text-[11px] font-bold text-brand-text hover:underline"
                       >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => toggleFacility(opt.key)}
-                          className="sr-only"
-                        />
-                        {checked ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : null}
-                        {opt.label}
-                      </label>
-                    );
-                  })}
+                        Reset ke Otomatis
+                      </button>
+                    ) : null}
+                  </div>
+
+                  {matchedHotels.length > 0 ? (
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      {matchedHotels.map(({ hotel, room }) => {
+                        const isPicked =
+                          params.preferredHotelId === hotel.id &&
+                          !params.preferredCustomHotel;
+                        const unitsNeeded = Math.max(
+                          1,
+                          Math.ceil(
+                            Math.max(1, Number(params.memberCount) || 1) /
+                              Math.max(1, hotel.guestsPerRoom),
+                          ),
+                        );
+                        const stayType = hotel.stayType ?? "hotel";
+                        const unitWord =
+                          stayType === "pod"
+                            ? "pod"
+                            : stayType === "cabin"
+                              ? "kabin"
+                              : "kmr";
+                        return (
+                          <button
+                            key={hotel.id}
+                            type="button"
+                            onClick={() =>
+                              setParams((p) => ({
+                                ...p,
+                                preferredHotelId: isPicked ? undefined : hotel.id,
+                                preferredCustomHotel: undefined,
+                              }))
+                            }
+                            className={`flex flex-col justify-between gap-2 rounded-xl border p-3 text-left transition-all ${
+                              isPicked
+                                ? "border-brand-dark bg-subtle/70 shadow-sm"
+                                : "border-border-soft bg-white hover:border-brand-strong hover:shadow-xs"
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <span className="inline-block rounded-full bg-canvas px-2 py-0.5 text-[10px] font-bold text-brand-dark">
+                                  {STAY_TYPE_LABELS[stayType]}
+                                </span>
+                                <p className="mt-1 truncate text-sm font-bold text-ink">
+                                  {hotel.name}
+                                </p>
+                                <p className="truncate text-[11px] text-ink-muted">
+                                  {hotel.area} · {room.roomType} ({room.bedType})
+                                </p>
+                              </div>
+                              {isPicked ? (
+                                <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-dark text-white">
+                                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                                </span>
+                              ) : null}
+                            </div>
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-soft/60 pt-2 text-[11px]">
+                              <span className="font-bold text-brand-dark">
+                                {formatRupiah(room.pricePerNight)} / mlm
+                              </span>
+                              <span className="text-ink-muted">
+                                Est.{" "}
+                                {formatRupiah(
+                                  room.pricePerNight * unitsNeeded * previewNights,
+                                )}{" "}
+                                ({unitsNeeded} {unitWord} × {previewNights} mlm)
+                              </span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="rounded-xl border border-border-soft bg-white p-3 text-xs text-ink-muted">
+                      Belum ada penginapan bawaan yang memuat seluruh kombinasi
+                      tipe dan fasilitas tersebut. Coba pilih Semua Tipe, kurangi
+                      centang fasilitas, atau cari penginapan lain di bawah.
+                    </p>
+                  )}
+
+                  <HotelSearchInput
+                    id="pref-hotel"
+                    label="Atau Cari Penginapan Lain & Atur Harga"
+                    city={city}
+                    hotels={cityHotels}
+                    requiredFacilities={params.requiredFacilities}
+                    memberCount={Math.max(1, Number(params.memberCount) || 1)}
+                    totalDays={Math.max(1, Number(params.totalDays) || 1)}
+                    selectedHotelId={params.preferredHotelId}
+                    customHotel={params.preferredCustomHotel}
+                    onSelectListed={(hotelId) =>
+                      setParams((p) => ({
+                        ...p,
+                        preferredHotelId: hotelId,
+                        preferredCustomHotel: undefined,
+                      }))
+                    }
+                    onSelectCustom={(customHotel) =>
+                      setParams((p) => ({
+                        ...p,
+                        preferredHotelId: undefined,
+                        preferredCustomHotel: customHotel,
+                      }))
+                    }
+                  />
                 </div>
-              </fieldset>
+              </section>
 
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-soft pt-5">
                 <button
@@ -1051,10 +1266,10 @@ function TripsWorkspace() {
                   key={p.code}
                   type="button"
                   onClick={() => setMobilePlanTab(p.code)}
-                  className={`min-h-11 rounded-xl text-xs font-bold transition-colors ${
+                  className={`min-h-11 rounded-xl border text-xs font-bold transition-colors ${
                     mobilePlanTab === p.code
-                      ? "bg-brand-dark text-white"
-                      : "border border-border-soft bg-white text-ink-muted"
+                      ? "border-brand-strong bg-subtle text-brand-dark"
+                      : "border-border-soft bg-white text-ink-muted"
                   }`}
                 >
                   Plan {p.code}

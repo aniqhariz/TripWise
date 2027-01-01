@@ -228,29 +228,39 @@ function buildTimeline(
   return entries;
 }
 
+export function getEligibleRooms(
+  hotel: HotelItem,
+  requiredFacilities: FacilityKey[],
+): HotelRoomOption[] {
+  const matched = hotel.rooms.filter((room) =>
+    requiredFacilities.every((req) => room.facilities.includes(req)),
+  );
+  return [...matched].sort((a, b) => a.pricePerNight - b.pricePerNight);
+}
+
 function pickRoomByTier(
   hotel: HotelItem,
   desired: "Standard Room" | "Superior Room" | "Deluxe Room",
   requiredFacilities: FacilityKey[],
 ): HotelRoomOption {
-  const needsBreakfast = requiredFacilities.includes("breakfast");
-  const sorted = [...hotel.rooms].sort((a, b) => a.pricePerNight - b.pricePerNight);
+  const eligible = getEligibleRooms(hotel, requiredFacilities);
+  const pool =
+    eligible.length > 0
+      ? eligible
+      : [...hotel.rooms].sort((a, b) => a.pricePerNight - b.pricePerNight);
 
-  const exact = sorted.find((r) => r.roomType === desired);
-  if (exact && (!needsBreakfast || exact.facilities.includes("breakfast"))) {
-    return exact;
-  }
+  const exact = pool.find((r) => r.roomType === desired);
+  if (exact) return exact;
 
-  const withBreakfast = sorted.find((r) => r.facilities.includes("breakfast"));
-  if (needsBreakfast && withBreakfast) return withBreakfast;
-
-  if (desired === "Standard Room") return sorted[0];
-  if (desired === "Deluxe Room") return sorted[sorted.length - 1];
-  return sorted[Math.min(1, sorted.length - 1)];
+  if (desired === "Standard Room") return pool[0];
+  if (desired === "Deluxe Room") return pool[pool.length - 1];
+  return pool[Math.min(1, pool.length - 1)];
 }
 
 export function recalculatePlan(plan: GeneratedPlan): GeneratedPlan {
   const city = resolveCity(plan.cityId);
+  const effectiveMealRate =
+    plan.mealRatePerPaxPerDay ?? city.mealCostPerPaxPerDay;
   const breakdown = buildBreakdownForPlan(
     {
       id: plan.id,
@@ -273,12 +283,14 @@ export function recalculatePlan(plan: GeneratedPlan): GeneratedPlan {
       destinations: plan.destinations,
       selectedRentalDestinationIds: plan.selectedRentalDestinationIds,
       requiredFacilities: plan.requiredFacilities,
+      mealRatePerPaxPerDay: effectiveMealRate,
     },
-    city.mealCostPerPaxPerDay,
+    effectiveMealRate,
   );
 
   return {
     ...plan,
+    mealRatePerPaxPerDay: effectiveMealRate,
     breakdown,
     dailyExpenses: buildDailyExpenses(breakdown.grandTotal, plan.totalDays),
     timeline: buildTimeline(
@@ -300,11 +312,14 @@ export function generateThreePlans(params: TripSearchParams): GeneratedPlan[] {
   const allTransportChoices = resolveTransportOptions(
     city.id,
     params.originCity,
+    params.originLat,
+    params.originLng,
   );
 
   const safeMembers = Math.max(1, params.memberCount);
   const safeDays = Math.max(1, params.totalDays);
   const nights = Math.max(1, safeDays - 1);
+  const paxDays = safeMembers * safeDays;
 
   const selectedDests =
     params.selectedDestinationIds.length > 0
@@ -312,11 +327,18 @@ export function generateThreePlans(params: TripSearchParams): GeneratedPlan[] {
           params.selectedDestinationIds.includes(d.id),
         )
       : cityDestinations;
+  const activeDests = selectedDests.length > 0 ? selectedDests : cityDestinations;
 
-  // Sort hotels by starting room price
-  const hotelsSorted = [...cityHotels].sort(
-    (a, b) => a.pricePerRoomPerNight - b.pricePerRoomPerNight,
+  // Prefer hotels matching required facilities first
+  const eligibleHotels = cityHotels.filter(
+    (h) => getEligibleRooms(h, params.requiredFacilities).length > 0,
   );
+  const hotelPool = eligibleHotels.length > 0 ? eligibleHotels : cityHotels;
+  const hotelsSorted = [...hotelPool].sort((a, b) => {
+    const aMin = getEligibleRooms(a, params.requiredFacilities)[0]?.pricePerNight ?? a.pricePerRoomPerNight;
+    const bMin = getEligibleRooms(b, params.requiredFacilities)[0]?.pricePerNight ?? b.pricePerRoomPerNight;
+    return aMin - bMin;
+  });
 
   const hotelCustom = params.preferredCustomHotel?.name?.trim()
     ? buildCustomHotelItem(city, params.preferredCustomHotel)
@@ -328,10 +350,8 @@ export function generateThreePlans(params: TripSearchParams): GeneratedPlan[] {
       : undefined);
   const hotelBudget = hotelsSorted[0];
   const hotelMid = hotelPreferred ?? hotelsSorted[0];
-  const hotelPremium =
-    hotelsSorted[hotelsSorted.length - 1] ?? hotelsSorted[0];
+  const hotelPremium = hotelsSorted[hotelsSorted.length - 1] ?? hotelsSorted[0];
 
-  // Sort transports by computed real group cost
   const sortTransByCost = (list: TransportItem[]) =>
     [...list].sort(
       (a, b) =>
@@ -346,31 +366,7 @@ export function generateThreePlans(params: TripSearchParams): GeneratedPlan[] {
     ? allTransportChoices.find((t) => t.id === params.preferredTransportId)
     : undefined;
 
-  // Plan B always cheapest valid transport for chosen origin (or across origins)
-  const transportBudget = transByCostOrigin[0] ?? transByCostAll[0];
-  // Plan A prefers explicit selection, else origin match, else balanced mid
-  const transportBalanced =
-    transportPreferred ??
-    transByCostOrigin[Math.min(1, transByCostOrigin.length - 1)] ??
-    transByCostAll[Math.min(1, transByCostAll.length - 1)] ??
-    transportBudget;
-  // Plan C prefers highest-tier/fastest (e.g., Pesawat) when available
-  const transportFastest =
-    transByCostOrigin.find((t) => t.type === "pesawat") ??
-    transByCostAll.find((t) => t.type === "pesawat") ??
-    transByCostAll[transByCostAll.length - 1] ??
-    transportBalanced;
-
-  const planBDests = selectedDests.slice(0, Math.max(1, Math.min(2, selectedDests.length)));
-  const planADests = selectedDests.length > 0 ? selectedDests : cityDestinations;
-  const planCDests = cityDestinations;
-
-  const planCRentals = planCDests
-    .filter((d) => Boolean(d.optionalRental))
-    .slice(0, 1)
-    .map((d) => d.id);
-
-  const configs: Array<{
+  const makePlan = (cfg: {
     code: "A" | "B" | "C";
     title: string;
     focusLabel: string;
@@ -380,50 +376,15 @@ export function generateThreePlans(params: TripSearchParams): GeneratedPlan[] {
     transport: TransportItem;
     destinations: typeof cityDestinations;
     rentals: string[];
-  }> = [
-    {
-      code: "A",
-      title: "Plan A: Prioritas Penginapan",
-      focusLabel: "Rekomendasi Seimbang",
-      summary: `Kamar ${hotelMid.name} (${pickRoomByTier(hotelMid, "Superior Room", params.requiredFacilities).roomType}) dengan ${transportBalanced.name} dari ${transportBalanced.originCity}.`,
-      hotel: hotelMid,
-      room: pickRoomByTier(hotelMid, "Superior Room", params.requiredFacilities),
-      transport: transportBalanced,
-      destinations: planADests,
-      rentals: [],
-    },
-    {
-      code: "B",
-      title: "Plan B: Prioritas Hemat",
-      focusLabel: "Paling Ekonomis",
-      summary: `Memilih ${pickRoomByTier(hotelBudget, "Standard Room", []).roomType} termurah dan ${transportBudget.name} dari ${transportBudget.originCity} untuk menekan total biaya.`,
-      hotel: hotelBudget,
-      room: pickRoomByTier(hotelBudget, "Standard Room", []),
-      transport: transportBudget,
-      destinations: planBDests,
-      rentals: [],
-    },
-    {
-      code: "C",
-      title: "Plan C: Prioritas Eksplorasi",
-      focusLabel: "Paling Lengkap",
-      summary: `Kamar ${pickRoomByTier(hotelPremium, "Deluxe Room", ["breakfast"]).roomType}, ${transportFastest.name} dari ${transportFastest.originCity}, dan semua destinasi kota.`,
-      hotel: hotelPremium,
-      room: pickRoomByTier(hotelPremium, "Deluxe Room", ["breakfast"]),
-      transport: transportFastest,
-      destinations: planCDests,
-      rentals: planCRentals,
-    },
-  ];
-
-  return configs.map((cfg) => {
+    mealRate?: number;
+  }): GeneratedPlan => {
     const roomsNeeded = Math.max(
       1,
       Math.ceil(safeMembers / Math.max(1, cfg.hotel.guestsPerRoom)),
     );
     const transportCalc = computeTransportCost(cfg.transport, safeMembers);
 
-    const basePlan: Omit<GeneratedPlan, "breakdown" | "dailyExpenses" | "timeline"> = {
+    return recalculatePlan({
       id: `${city.id}-${cfg.code.toLowerCase()}`,
       code: cfg.code,
       title: cfg.title,
@@ -444,10 +405,7 @@ export function generateThreePlans(params: TripSearchParams): GeneratedPlan[] {
       destinations: cfg.destinations,
       selectedRentalDestinationIds: cfg.rentals,
       requiredFacilities: params.requiredFacilities,
-    };
-
-    return recalculatePlan({
-      ...basePlan,
+      mealRatePerPaxPerDay: cfg.mealRate ?? city.mealCostPerPaxPerDay,
       breakdown: {
         hotelTotal: 0,
         transportTotal: 0,
@@ -465,7 +423,185 @@ export function generateThreePlans(params: TripSearchParams): GeneratedPlan[] {
       dailyExpenses: [],
       timeline: [],
     });
-  });
+  };
+
+  // CASE 1: User picked a specific transport -> keep transport fixed across A/B/C
+  // and keep total price spread strictly inside <= Rp 950.000 (ratusan ribu, max 1jt).
+  if (transportPreferred) {
+    const anchorRoom = pickRoomByTier(
+      hotelMid,
+      "Superior Room",
+      params.requiredFacilities,
+    );
+    const baseMeal = city.mealCostPerPaxPerDay;
+
+    // Plan A: Balanced anchor
+    const planA = makePlan({
+      code: "A",
+      title: "Plan A: Prioritas Penginapan",
+      focusLabel: "Rekomendasi Seimbang",
+      summary: `${hotelMid.name} (${anchorRoom.roomType}) dengan ${transportPreferred.name} dari ${transportPreferred.originCity}.`,
+      hotel: hotelMid,
+      room: anchorRoom,
+      transport: transportPreferred,
+      destinations: activeDests,
+      rentals: [],
+      mealRate: baseMeal,
+    });
+
+    // Plan B: Hemat (~Rp 250rb - Rp 450rb lower than Plan A, all itemized)
+    const hematDeltaTarget = Math.min(420_000, Math.max(180_000, Math.round(paxDays * 25_000)));
+    const hematMealStep = Math.round(hematDeltaTarget / paxDays / 5_000) * 5_000;
+    const hematMeal = Math.max(40_000, baseMeal - Math.max(15_000, hematMealStep));
+    const hematDests =
+      activeDests.length > 2
+        ? activeDests.slice(0, activeDests.length - 1)
+        : activeDests;
+    let planB = makePlan({
+      code: "B",
+      title: "Plan B: Prioritas Hemat",
+      focusLabel: "Paling Ekonomis",
+      summary: `Paket hemat ${hotelMid.name} (${anchorRoom.roomType}) dengan alokasi makan efisien dan ${transportPreferred.name}.`,
+      hotel: hotelMid,
+      room: anchorRoom,
+      transport: transportPreferred,
+      destinations: hematDests,
+      rentals: [],
+      mealRate: hematMeal,
+    });
+    // Guarantee Plan B stays within Rp 480rb below Plan A
+    if (planA.breakdown.grandTotal - planB.breakdown.grandTotal > 480_000) {
+      planB = makePlan({
+        code: "B",
+        title: "Plan B: Prioritas Hemat",
+        focusLabel: "Paling Ekonomis",
+        summary: `Paket hemat ${hotelMid.name} (${anchorRoom.roomType}) dengan alokasi makan efisien dan ${transportPreferred.name}.`,
+        hotel: hotelMid,
+        room: anchorRoom,
+        transport: transportPreferred,
+        destinations: activeDests,
+        rentals: [],
+        mealRate: Math.max(50_000, baseMeal - Math.floor(380_000 / paxDays)),
+      });
+    }
+
+    // Plan C: Eksplorasi (~Rp 300rb - Rp 470rb above Plan A, total C - B <= Rp 950rb)
+    const maxAllowedC = planB.breakdown.grandTotal + 950_000;
+    const extraDestCandidate = cityDestinations.find(
+      (d) => !activeDests.some((a) => a.id === d.id),
+    );
+    const exploreDests =
+      extraDestCandidate &&
+      planA.breakdown.grandTotal + extraDestCandidate.ticketPricePerPax * safeMembers <=
+        maxAllowedC
+        ? [...activeDests, extraDestCandidate]
+        : activeDests;
+
+    const rentalCandidate = exploreDests.find((d) => {
+      if (!d.optionalRental) return false;
+      const units = Math.max(1, Math.ceil(safeMembers / d.optionalRental.capacity));
+      return (
+        planA.breakdown.grandTotal +
+          d.optionalRental.pricePerUnit * units <=
+        maxAllowedC
+      );
+    });
+    const exploreRentals = rentalCandidate ? [rentalCandidate.id] : [];
+
+    const exploreBase = makePlan({
+      code: "C",
+      title: "Plan C: Prioritas Eksplorasi",
+      focusLabel: "Paling Lengkap",
+      summary: `${hotelMid.name} (${anchorRoom.roomType}) dengan porsi kuliner/eksplorasi lebih leluasa dan ${transportPreferred.name}.`,
+      hotel: hotelMid,
+      room: anchorRoom,
+      transport: transportPreferred,
+      destinations: exploreDests,
+      rentals: exploreRentals,
+      mealRate: baseMeal,
+    });
+
+    const headroom = maxAllowedC - exploreBase.breakdown.grandTotal;
+    const targetBoost = Math.min(headroom, 420_000);
+    const exploreMeal =
+      targetBoost > 40_000
+        ? baseMeal + Math.floor(targetBoost / paxDays / 5_000) * 5_000
+        : baseMeal;
+
+    const planC = makePlan({
+      code: "C",
+      title: "Plan C: Prioritas Eksplorasi",
+      focusLabel: "Paling Lengkap",
+      summary: `${hotelMid.name} (${anchorRoom.roomType}) dengan agenda eksplorasi & kuliner lebih lengkap memakai ${transportPreferred.name}.`,
+      hotel: hotelMid,
+      room: anchorRoom,
+      transport: transportPreferred,
+      destinations: exploreDests,
+      rentals: exploreRentals,
+      mealRate: exploreMeal,
+    });
+
+    return [planA, planB, planC];
+  }
+
+  // CASE 2: Transport set to "Otomatis oleh sistem" -> free to compare across transports
+  const transportBudget = transByCostOrigin[0] ?? transByCostAll[0];
+  const transportBalanced =
+    transByCostOrigin[Math.min(1, transByCostOrigin.length - 1)] ??
+    transByCostAll[Math.min(1, transByCostAll.length - 1)] ??
+    transportBudget;
+  const transportFastest =
+    transByCostOrigin.find((t) => t.type === "pesawat") ??
+    transByCostAll.find((t) => t.type === "pesawat") ??
+    transByCostAll[transByCostAll.length - 1] ??
+    transportBalanced;
+
+  const planBDests = activeDests.slice(0, Math.max(1, Math.min(2, activeDests.length)));
+  const planCDests = cityDestinations;
+  const planCRentals = planCDests
+    .filter((d) => Boolean(d.optionalRental))
+    .slice(0, 1)
+    .map((d) => d.id);
+
+  const roomA = pickRoomByTier(hotelMid, "Superior Room", params.requiredFacilities);
+  const roomB = pickRoomByTier(hotelBudget, "Standard Room", params.requiredFacilities);
+  const roomC = pickRoomByTier(hotelPremium, "Deluxe Room", params.requiredFacilities);
+
+  return [
+    makePlan({
+      code: "A",
+      title: "Plan A: Prioritas Penginapan",
+      focusLabel: "Rekomendasi Seimbang",
+      summary: `Kamar ${hotelMid.name} (${roomA.roomType}) dengan ${transportBalanced.name} dari ${transportBalanced.originCity}.`,
+      hotel: hotelMid,
+      room: roomA,
+      transport: transportBalanced,
+      destinations: activeDests,
+      rentals: [],
+    }),
+    makePlan({
+      code: "B",
+      title: "Plan B: Prioritas Hemat",
+      focusLabel: "Paling Ekonomis",
+      summary: `Memilih ${roomB.roomType} ekonomis dan ${transportBudget.name} dari ${transportBudget.originCity} untuk menekan biaya.`,
+      hotel: hotelBudget,
+      room: roomB,
+      transport: transportBudget,
+      destinations: planBDests,
+      rentals: [],
+    }),
+    makePlan({
+      code: "C",
+      title: "Plan C: Prioritas Eksplorasi",
+      focusLabel: "Paling Lengkap",
+      summary: `Kamar ${roomC.roomType}, ${transportFastest.name} dari ${transportFastest.originCity}, dan semua destinasi kota.`,
+      hotel: hotelPremium,
+      room: roomC,
+      transport: transportFastest,
+      destinations: planCDests,
+      rentals: planCRentals,
+    }),
+  ];
 }
 
 export function createInitialSplitBill(

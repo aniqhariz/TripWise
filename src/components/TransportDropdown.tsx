@@ -121,6 +121,9 @@ export function TransportDropdown({
                 Dari {selected.originCity} · {formatRupiah(selectedCalc.total)} (
                 {selectedCalc.units}{" "}
                 {selected.pricingUnit === "per_person" ? "tiket" : "armada"})
+                {selected.id.startsWith("est-private-")
+                  ? ` · ${selected.notes}`
+                  : ""}
               </span>
             </>
           ) : (
@@ -147,7 +150,7 @@ export function TransportDropdown({
         <ul
           id={listId}
           role="listbox"
-          className="absolute left-0 right-0 top-[calc(100%+6px)] z-[620] max-h-80 space-y-1 overflow-y-auto rounded-2xl border border-border-soft bg-white p-1.5 shadow-xl"
+          className="tw-scroll-thin absolute left-0 right-0 top-[calc(100%+6px)] z-[620] max-h-80 space-y-1 overflow-y-auto rounded-2xl border border-border-soft bg-white p-1.5 shadow-xl"
         >
           <li role="option" aria-selected={!value}>
             <button
@@ -227,6 +230,11 @@ export function TransportDropdown({
                       {item.destinationCode}) · {formatRupiah(item.estimatedPrice)}{" "}
                       {unitLabel}
                     </span>
+                    {item.id.startsWith("est-private-") ? (
+                      <span className="mt-0.5 block truncate text-[10.5px] font-semibold text-brand-text">
+                        {item.notes}
+                      </span>
+                    ) : null}
                   </span>
 
                   <span className="flex shrink-0 flex-col items-end gap-0.5 text-right">

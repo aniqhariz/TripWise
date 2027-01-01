@@ -287,7 +287,7 @@ export function LocationSearchInput({
         <ul
           id={listId}
           role="listbox"
-          className="absolute left-0 right-0 top-[calc(100%+6px)] z-[600] max-h-72 overflow-y-auto rounded-2xl border border-border-soft bg-white p-1.5 shadow-xl"
+          className="tw-scroll-thin absolute left-0 right-0 top-[calc(100%+6px)] z-[600] max-h-72 overflow-y-auto rounded-2xl border border-border-soft bg-white p-1.5 shadow-xl"
         >
           {loading ? (
             <li className="px-3 py-2 text-xs font-medium text-ink-muted">

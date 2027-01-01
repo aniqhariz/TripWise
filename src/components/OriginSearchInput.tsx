@@ -9,12 +9,16 @@ interface RemoteGeoResult {
   displayName: string;
   province: string;
   country: string;
+  lat: number;
+  lng: number;
 }
 
 interface OriginOption {
   value: string;
   title: string;
   subtitle: string;
+  lat?: number;
+  lng?: number;
   isAll?: boolean;
 }
 
@@ -23,7 +27,7 @@ interface OriginSearchInputProps {
   label?: string;
   value: string;
   origins: string[];
-  onChange: (origin: string) => void;
+  onChange: (origin: string, coords?: { lat: number; lng: number }) => void;
   placeholder?: string;
   compact?: boolean;
   className?: string;
@@ -136,6 +140,8 @@ export function OriginSearchInput({
           value: r.name,
           title: r.name,
           subtitle: subtitle || r.country || "Indonesia",
+          lat: Number.isFinite(r.lat) ? r.lat : undefined,
+          lng: Number.isFinite(r.lng) ? r.lng : undefined,
         };
       });
 
@@ -165,7 +171,12 @@ export function OriginSearchInput({
     setLoading(false);
     setOpen(false);
     setActiveIndex(-1);
-    onChange(item.value);
+    onChange(
+      item.value,
+      typeof item.lat === "number" && typeof item.lng === "number"
+        ? { lat: item.lat, lng: item.lng }
+        : undefined,
+    );
   };
 
   return (
@@ -254,7 +265,7 @@ export function OriginSearchInput({
         <ul
           id={listId}
           role="listbox"
-          className="absolute left-0 right-0 top-[calc(100%+6px)] z-[610] max-h-72 overflow-y-auto rounded-2xl border border-border-soft bg-white p-1.5 shadow-xl"
+          className="tw-scroll-thin absolute left-0 right-0 top-[calc(100%+6px)] z-[610] max-h-72 overflow-y-auto rounded-2xl border border-border-soft bg-white p-1.5 shadow-xl"
         >
           {loading ? (
             <li className="px-3 py-2 text-xs font-medium text-ink-muted">

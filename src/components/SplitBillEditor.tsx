@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { Check, Copy, Plus, Trash2, Users } from "lucide-react";
+import { RupiahInput } from "@/components/RupiahInput";
 import { formatRupiah, makeInitials } from "@/lib/format";
 import type { SplitBillState, SplitMember } from "@/types/trip";
 
@@ -199,22 +200,58 @@ export function SplitBillEditor({
         </div>
       </div>
 
-      {value.mode === "custom" && diff !== 0 ? (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-900"
-        >
-          <span>
-            Total pembagian kustom belum sama dengan total trip (selisih{" "}
-            {formatRupiah(Math.abs(diff))}).
-          </span>
-          <button
-            type="button"
-            onClick={handleNormalizeEqual}
-            className="font-bold underline hover:no-underline"
-          >
-            Bagi rata otomatis
-          </button>
+      {value.mode === "custom" ? (
+        <div className="space-y-2 rounded-xl border border-border-soft bg-canvas px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-semibold text-ink">
+              Alokasi Dana:{" "}
+              <strong className="text-brand-dark">
+                {formatRupiah(assignedTotal)}
+              </strong>{" "}
+              / {formatRupiah(grandTotal)}
+            </span>
+            <span
+              className={`font-bold ${
+                diff === 0
+                  ? "text-[#0F7B4D]"
+                  : diff > 0
+                    ? "text-amber-800"
+                    : "text-red-700"
+              }`}
+            >
+              {Math.round((assignedTotal / Math.max(1, grandTotal)) * 100)}%
+            </span>
+          </div>
+          <progress
+            className="tw-progress"
+            aria-label="Progres alokasi split bill kustom"
+            value={Math.min(assignedTotal, Math.max(1, grandTotal))}
+            max={Math.max(1, grandTotal)}
+            style={
+              {
+                "--progress-bar-fill":
+                  diff === 0 ? "#0f7b4d" : diff > 0 ? "#d97706" : "#c62828",
+              } as React.CSSProperties
+            }
+          />
+          {diff !== 0 ? (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-xs font-medium text-amber-900"
+            >
+              <span>
+                Total pembagian kustom belum sama dengan total trip (selisih{" "}
+                {formatRupiah(Math.abs(diff))}).
+              </span>
+              <button
+                type="button"
+                onClick={handleNormalizeEqual}
+                className="font-bold underline hover:no-underline"
+              >
+                Bagi rata otomatis
+              </button>
+            </div>
+          ) : null}
         </div>
       ) : null}
 
@@ -255,23 +292,17 @@ export function SplitBillEditor({
 
               <div className="flex flex-wrap items-center gap-2 sm:justify-end">
                 {value.mode === "custom" ? (
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-xs font-semibold text-ink-muted">Rp</span>
-                    <input
-                      type="number"
-                      min={0}
-                      step={5000}
-                      inputMode="numeric"
-                      aria-label={`Nominal patungan ${member.name}`}
-                      value={share}
-                      onChange={(e) =>
-                        updateMember(member.id, {
-                          customAmount: Math.max(0, Number(e.target.value) || 0),
-                        })
-                      }
-                      className="min-h-10 w-32 rounded-lg border border-border-soft bg-canvas px-3 text-right text-sm font-bold text-ink"
-                    />
-                  </div>
+                  <RupiahInput
+                    value={share}
+                    onValueChange={(nextAmount) =>
+                      updateMember(member.id, {
+                        customAmount: nextAmount,
+                      })
+                    }
+                    ariaLabel={`Nominal patungan ${member.name}`}
+                    compact
+                    className="w-36"
+                  />
                 ) : (
                   <span className="min-w-[128px] text-right font-display text-base font-bold text-brand-dark">
                     {formatRupiah(share)}
